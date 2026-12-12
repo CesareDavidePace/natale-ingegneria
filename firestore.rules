@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Un documento per (dispositivo, domanda): id = <deviceId>_<idDomanda>
+    match /votes/{voteId} {
+      // Si può solo CREARE: niente modifiche né cancellazioni,
+      // quindi lo stesso telefono non può votare due volte la stessa domanda.
+      allow create: if request.resource.data.keys().hasOnly(['deviceId','q','name','ts'])
+                    && voteId == request.resource.data.deviceId + '_' + request.resource.data.q
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() < 80
+                    && request.resource.data.ts == request.time;
+      allow update, delete: if false;
+      // Lettura aperta: serve alla pagina risultati.html (protetta da password)
+      allow read: if true;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Premiazioni · Cena di Natale Ingegneria</title>
+<meta name="claude:search" content="Pagina di premiazione da proiettare: per ogni premio mostra la domanda, fa scorrere i nomi e rivela il più votato con i coriandoli. Sfondo scuro con accenti rossi.">
+<style>
+:root{--red:#ff000f;--ink:#f4f1ec;--mute:#a7a29b;--bg1:#1c0b0f;--bg2:#07080b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;
+  background:radial-gradient(120% 80% at 50% 35%,var(--bg1),var(--bg2) 70%)}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5vh 6vw}
+.top{position:fixed;top:18px;left:24px;right:24px;display:flex;justify-content:space-between;color:var(--mute);font-size:14px;letter-spacing:.12em;text-transform:uppercase}
+.num{color:var(--mute);letter-spacing:.25em;text-transform:uppercase;font-size:clamp(12px,1.6vw,18px)}
+.prize{font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(30px,5.5vw,72px);margin:10px 0 6px;line-height:1.1}
+.q{color:var(--mute);font-size:clamp(14px,1.8vw,22px);max-width:900px;margin:0 0 5vh}
+.winner{min-height:1.3em;font-size:clamp(40px,8vw,110px);font-weight:700;letter-spacing:-.01em;margin:0}
+.winner.rolling{color:#ffffff88}
+.winner.won{color:#fff;text-shadow:0 0 30px #ff000f88;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.podium{margin-top:3vh;color:var(--mute);font-size:clamp(14px,1.7vw,20px);line-height:1.8;min-height:4em;opacity:0;transition:opacity .6s}
+.podium.show{opacity:1}
+.podium b{color:var(--ink);font-weight:600}
+.ctrl{position:fixed;bottom:22px;left:0;right:0;display:flex;justify-content:center;gap:12px}
+button{border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);padding:12px 22px;border-radius:12px;font-size:16px;cursor:pointer}
+button.main{background:var(--red);border-color:var(--red);font-weight:600}
+button:disabled{opacity:.3;cursor:default}
+#gate{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;
+  background:radial-gradient(120% 80% at 50% 35%,var(--bg1),var(--bg2) 70%)}
+#gate h1{font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(28px,5vw,48px);margin:0}
+#gate p{color:var(--mute);margin:0;max-width:420px;line-height:1.5}
+#gerr{color:#ff6b6b!important;min-height:1.5em}
+.locked .ctrl,.locked main,.locked .top{visibility:hidden}
+#out{position:fixed;top:14px;right:50%;transform:translateX(50%);font-size:12px;padding:6px 12px;opacity:.5}
+.note{position:fixed;bottom:4px;right:10px;font-size:11px;color:#ffffff55}
+</style>
+</head>
+<body class="locked">
+<div id="gate">
+  <h1>Area riservata</h1>
+  <p>Inserisci la password per vedere i risultati.</p>
+  <form id="pwf" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password"
+      style="padding:12px 16px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:16px;min-width:220px">
+    <button class="main" type="submit">Entra</button>
+  </form>
+  <p id="gerr"></p>
+</div>
+<canvas id="fx"></canvas>
+<button id="out" hidden>Esci</button>
+<div class="top"><span>Premiazioni · Ingegneria</span><span id="tot"></span></div>
+<main>
+  <div class="num" id="num"></div>
+  <h1 class="prize" id="prize"></h1>
+  <p class="q" id="q"></p>
+  <p class="winner" id="winner"></p>
+  <div class="podium" id="podium"></div>
+</main>
+<div class="ctrl">
+  <button id="prev">←</button>
+  <button id="reveal" class="main">Rivela il vincitore</button>
+  <button id="next">→</button>
+  <button id="csv" title="Scarica tutti i voti in un file Excel/CSV">⬇ Scarica voti</button>
+</div>
+<div class="note" id="note">frecce ← → per cambiare premio · spazio per rivelare</div>
+
+<script src="config.js"></script>
+<script type="module">
+import { DEMO, loadVotes } from "./store.js";
+const $=s=>document.querySelector(s), QS=window.QUESTIONS, NAMES=window.NAMES;
+let i=0, busy=false;
+if(DEMO) $("#note").textContent += " · modalità demo (voti di questo browser)";
+
+async function counts(qid){
+  const votes=await loadVotes();
+  $("#tot").textContent=(n=>`${n} votant${n===1?"e":"i"}`)(new Set(votes.map(v=>v.deviceId)).size);
+  const c={}; votes.filter(v=>v.q===qid).forEach(v=>c[v.name]=(c[v.name]||0)+1);
+  return Object.entries(c).sort((a,b)=>b[1]-a[1]);
+}
+function show(){
+  const q=QS[i];
+  $("#num").textContent=`Premio ${i+1} di ${QS.length}`;
+  $("#prize").textContent=q.prize; $("#q").textContent=q.text;
+  $("#winner").textContent=""; $("#winner").className="winner";
+  $("#podium").className="podium"; $("#podium").innerHTML="";
+  $("#prev").disabled=i===0; $("#next").disabled=i===QS.length-1;
+  $("#reveal").disabled=false;
+}
+async function reveal(){
+  if(busy) return; busy=true; $("#reveal").disabled=true;
+  let ranked;
+  try{ ranked=await counts(QS[i].id); }catch(e){ console.error(e); $("#winner").textContent="Errore di connessione"; busy=false; $("#reveal").disabled=false; return; }
+  const w=$("#winner"); w.className="winner rolling";
+  const pool=ranked.length?ranked.map(r=>r[0]).concat(NAMES):NAMES;
+  const t0=performance.now();
+  await new Promise(res=>{(function roll(){const p=(performance.now()-t0)/2200;
+    w.textContent=pool[Math.random()*pool.length|0];
+    if(p<1) setTimeout(roll, 50+p*p*220); else res();})();});
+  if(!ranked.length){ w.className="winner"; w.textContent="Nessun voto"; busy=false; return; }
+  const top=ranked[0][1], ties=ranked.filter(r=>r[1]===top).map(r=>r[0]);
+  w.className="winner won"; w.textContent=ties.join(" & ");
+  const tot=ranked.reduce((s,r)=>s+r[1],0);
+  $("#podium").innerHTML=ranked.slice(0,3).map((r,k)=>`${["🥇","🥈","🥉"][k]} <b>${r[0]}</b> · ${r[1]} vot${r[1]===1?"o":"i"}`).join("<br>")+`<br><small>${tot} vot${tot===1?"o":"i"} in totale</small>`;
+  setTimeout(()=>$("#podium").classList.add("show"),700);
+  confetti(); busy=false;
+}
+$("#reveal").onclick=reveal;
+$("#csv").onclick=async()=>{
+  try{
+    const votes=await loadVotes(), q=v=>`"${String(v).replace(/"/g,'""')}"`;
+    const rows=[["Premio","Domanda","Nome","Voti"]];
+    for(const Q of QS){const c={};votes.filter(v=>v.q===Q.id).forEach(v=>c[v.name]=(c[v.name]||0)+1);
+      Object.entries(c).sort((a,b)=>b[1]-a[1]).forEach(([n,k])=>rows.push([Q.prize,Q.text,n,k]));}
+    const blob=new Blob(["\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="risultati-natale.csv";a.click();
+  }catch(e){console.error(e);alert("Impossibile scaricare i voti: controlla la connessione.");}
+};
+$("#prev").onclick=()=>{if(i>0&&!busy){i--;show();}};
+$("#next").onclick=()=>{if(i<QS.length-1&&!busy){i++;show();}};
+addEventListener("keydown",e=>{if(e.key==="ArrowRight")$("#next").click();if(e.key==="ArrowLeft")$("#prev").click();if(e.key===" "){e.preventDefault();reveal();}});
+
+/* coriandoli */
+const c=$("#fx"),x=c.getContext("2d");let P=[];
+function rs(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;}rs();addEventListener("resize",rs);
+function confetti(){const d=devicePixelRatio,cols=["#ff000f","#ffffff","#ffd34d","#3ddc84","#c8102e"];
+  for(let k=0;k<180;k++)P.push({x:c.width/2,y:c.height*.45,vx:(Math.random()-.5)*26*d,vy:(-Math.random()*20-6)*d,r:Math.random()*6,s:(Math.random()*6+4)*d,c:cols[k%cols.length],l:1});
+  requestAnimationFrame(step);}
+function step(){x.clearRect(0,0,c.width,c.height);P=P.filter(p=>p.l>0&&p.y<c.height+40);
+  for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.5*devicePixelRatio;p.vx*=.985;p.r+=.15;p.l-=.004;
+    x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore();}
+  if(P.length)requestAnimationFrame(step);}
+const HASH=(window.RESULTS_PASSWORD_SHA256||"").toLowerCase();
+const gate=$("#gate"), gerr=$("#gerr");
+async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function unlock(){gate.style.display="none";document.body.classList.remove("locked");$("#out").hidden=false;show();counts(QS[0].id).catch(()=>{});}
+$("#pwf").addEventListener("submit",async e=>{e.preventDefault();gerr.textContent="";
+  if(await sha($("#pw").value)===HASH){try{sessionStorage.setItem("xmas_admin","1")}catch{}unlock();}
+  else{gerr.textContent="Password sbagliata";$("#pw").select();}});
+$("#out").onclick=()=>{try{sessionStorage.removeItem("xmas_admin")}catch{}location.reload();};
+let ok=false;try{ok=sessionStorage.getItem("xmas_admin")==="1"}catch{}
+if(ok) unlock(); else $("#pw").focus();
+</script>
+</body>
+</html>

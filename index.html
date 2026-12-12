@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090c">
+<title>Cena di Natale · Ingegneria</title>
+<meta name="claude:search" content="Pagina mobile per votare in modo anonimo alla cena di Natale: si entra premendo il pulsante di un interruttore 3D, che accende un filo di luci. Poi si sceglie un nome per ogni domanda e alla fine compare la scritta Buon Natale. Sfondo notturno, neve e luci colorate.">
+<style>
+:root{
+  --red:#ff000f; --red2:#c8102e; --ink:#f4f1ec; --mute:#a7a29b;
+  --bg1:#1c0b0f; --bg2:#07080b; --k:1;
+  --W:calc(210px*var(--k)); --H:calc(296px*var(--k)); --D:calc(183px*var(--k));
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;touch-action:manipulation;overscroll-behavior:none;-webkit-text-size-adjust:100%;background:var(--bg2);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+body{background:radial-gradient(120% 80% at 50% 35%,var(--bg1),var(--bg2) 70%)}
+canvas.layer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#snow{z-index:0}#sparks{z-index:30}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;z-index:5;
+  transition:opacity .7s ease, transform .7s ease}
+.hidden{opacity:0;pointer-events:none;transform:scale(.98)}
+#flash{position:fixed;inset:0;background:#fff7e0;opacity:0;pointer-events:none;z-index:40}
+
+/* ---------- Luci di Natale ---------- */
+.lights{position:fixed;top:0;left:0;width:100%;height:90px;z-index:6;pointer-events:none}
+.bulb{transition:fill .25s, filter .25s}
+.bulb.on{filter:url(#glow)}
+
+/* ---------- Intro ---------- */
+#intro{justify-content:center;padding:70px 16px calc(40px + env(safe-area-inset-bottom))}
+.kicker{letter-spacing:.22em;text-transform:uppercase;font-size:12px;color:var(--mute);margin-bottom:6px}
+.title{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:clamp(26px,7vw,40px);margin:0 0 8px;font-weight:400}
+.stage{-webkit-user-select:none;user-select:none;position:relative;width:100%;flex:1;max-height:520px;display:flex;align-items:center;justify-content:center;
+  perspective:calc(1300px*var(--k));touch-action:none;cursor:grab}
+.floor{position:absolute;left:50%;top:50%;width:calc(var(--W)*1.5);height:calc(60px*var(--k));
+  transform:translate(-50%, calc(var(--H)*.5 + 34px*var(--k)));border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.65),transparent);filter:blur(4px)}
+.breaker{position:relative;width:var(--W);height:var(--H);transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;left:0;top:0;backface-visibility:hidden;overflow:hidden}
+.face svg{display:block;width:100%;height:100%}
+.f-front{width:var(--W);height:var(--H);transform:translateZ(calc(var(--D)/2))}
+.f-back{width:var(--W);height:var(--H);transform:rotateY(180deg) translateZ(calc(var(--D)/2))}
+.f-right,.f-left{width:var(--D);height:var(--H);left:calc((var(--W) - var(--D))/2)}
+.f-right{transform:rotateY(90deg) translateZ(calc(var(--W)/2))}
+.f-left{transform:rotateY(-90deg) translateZ(calc(var(--W)/2))}
+.f-top,.f-bottom{width:var(--W);height:var(--D);top:calc((var(--H) - var(--D))/2)}
+.f-top{transform:rotateX(90deg) translateZ(calc(var(--H)/2))}
+.f-bottom{transform:rotateX(-90deg) translateZ(calc(var(--H)/2))}
+.shade{position:absolute;inset:0;pointer-events:none}
+#btnI{cursor:pointer}
+#btnI .ring{animation:pulse 1.6s ease-in-out infinite;transform-origin:100px 209px}
+@keyframes pulse{0%,100%{opacity:.15;transform:scale(1)}50%{opacity:.9;transform:scale(1.25)}}
+.pressed #btnI .ring{display:none}
+#btnI .cap{transition:transform .12s;transform-origin:100px 209px}
+.pressed #btnI .cap{transform:scale(.88)}
+#lever{transition:transform .25s cubic-bezier(.5,0,.3,1);transform-origin:156px 254px}
+.hint{font-size:15px;color:var(--ink);opacity:.9;margin-top:4px;text-align:center;transition:opacity .4s}
+.hint b{color:#3ddc84}
+.sub{font-size:12px;color:var(--mute);margin-top:4px}
+
+/* ---------- Voto ---------- */
+#vote{padding:calc(14px + env(safe-area-inset-top)) 16px 0;max-width:640px;margin:0 auto;left:0;right:0}
+.vtop{width:100%;display:flex;align-items:center;justify-content:space-between;margin:60px 0 10px}
+.pbulbs{display:flex;gap:7px}
+.pb{width:12px;height:16px;border-radius:50% 50% 45% 45%;background:#2a2c31;position:relative;transition:.4s}
+.pb::before{content:"";position:absolute;top:-4px;left:3px;width:6px;height:5px;background:#555;border-radius:1px}
+.pb.on{background:var(--c);box-shadow:0 0 10px var(--c),0 0 22px var(--c)}
+.pb.cur{background:#4a4d55;outline:1px solid #fff5;outline-offset:2px}
+#count{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+#qtext{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(22px,5.6vw,30px);
+  line-height:1.2;margin:6px 0 14px;width:100%;transition:opacity .3s, transform .3s}
+#qtext.out{opacity:0;transform:translateX(-14px)}
+#filter{width:100%;padding:15px 16px;font-size:17px!important;border-radius:12px;border:1px solid #ffffff22;background:#ffffff0d;
+  color:var(--ink);font-size:16px;outline:none;margin-bottom:12px}
+#filter:focus{border-color:#ffffff55}
+.names{width:100%;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+  padding-bottom:110px;-webkit-overflow-scrolling:touch}
+.name{padding:15px 14px;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff0a;color:var(--ink);
+  font-size:16px;text-align:left;cursor:pointer;transition:background .15s,border-color .15s,transform .1s;
+  animation:in .18s ease both}
+.name mark{background:none;color:#fff;font-weight:700}
+.name:active{transform:scale(.98)}
+.name.sel{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 6px 24px #ff000f55}
+.name.sel::after{content:"✓";float:right}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.empty{color:var(--mute);text-align:center;padding:18px 10px;font-size:14px;line-height:1.5}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));
+  background:linear-gradient(transparent,var(--bg2) 35%);display:flex;justify-content:center;z-index:8}
+#confirm{width:100%;max-width:608px;padding:16px;border:0;border-radius:14px;font-size:17px;font-weight:600;
+  background:var(--ink);color:#111;cursor:pointer;transition:opacity .2s,transform .1s}
+#confirm:disabled{opacity:.25;cursor:default}
+#confirm:not(:disabled):active{transform:scale(.98)}
+
+/* ---------- Fine ---------- */
+#end{justify-content:center;text-align:center;padding:24px}
+.star{width:70px;height:70px;margin-bottom:18px;filter:drop-shadow(0 0 18px #ffd76a)}
+.star path{fill:#ffd76a}
+.bn{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;font-size:clamp(44px,13vw,82px);margin:0;
+  background:linear-gradient(#fff,#f3dcb0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.thanks{color:var(--mute);margin-top:14px;font-size:15px;line-height:1.5}
+#end.show .star{animation:rise 1.2s ease both}
+#end.show .bn{animation:rise 1.2s .25s ease both}
+#end.show .thanks{animation:rise 1.2s .6s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#222;border:1px solid #ffffff22;
+  padding:10px 16px;border-radius:10px;font-size:14px;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+.demo{position:fixed;right:10px;bottom:10px;font-size:11px;color:#ffffff66;z-index:60;pointer-events:none}
+body.voting .demo{display:none}
+@media (prefers-reduced-motion:reduce){#btnI .ring{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="snow" class="layer"></canvas>
+
+<!-- Filo di luci -->
+<svg class="lights" id="lights" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true">
+  <defs><filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
+    <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter></defs>
+  <path id="wire" d="M-10 10 Q 50 48 100 18 T 200 18 T 300 18 T 410 14" fill="none" stroke="#1d3a26" stroke-width="2"/>
+  <g id="bulbsG"></g>
+</svg>
+
+<!-- INTRO -->
+<section id="intro" class="screen">
+  <h1 class="title">Accendi la serata</h1>
+  <div class="stage" id="stage">
+    <div class="floor"></div>
+    <div class="breaker" id="breaker">
+      <!-- FRONTE: SACE Emax E1.2 -->
+      <div class="face f-front">
+        <svg viewBox="0 0 210 296" id="frontSvg">
+          <defs>
+            <linearGradient id="gCover" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#5a5e66"/><stop offset="1" stop-color="#3b3e44"/></linearGradient>
+            <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#3a3d43"/><stop offset="1" stop-color="#26282c"/></linearGradient>
+            <radialGradient id="gGreen" cx=".4" cy=".35" r=".7">
+              <stop offset="0" stop-color="#5fe39a"/><stop offset="1" stop-color="#138a46"/></radialGradient>
+            <radialGradient id="gRed" cx=".4" cy=".35" r=".7">
+              <stop offset="0" stop-color="#ff6b6b"/><stop offset="1" stop-color="#a50d1f"/></radialGradient>
+            <linearGradient id="gLever" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#7b8088"/><stop offset="1" stop-color="#454950"/></linearGradient>
+          </defs>
+          <rect width="210" height="296" fill="url(#gBody)"/>
+          <rect x="7" y="7" width="196" height="282" rx="10" fill="url(#gCover)" stroke="#6b7079" stroke-width=".8"/>
+          <text x="18" y="27" font-size="9" font-weight="700" fill="#e8e8e8" font-family="Arial">SACE</text>
+          <text x="45" y="27" font-size="9" fill="#e8e8e8" font-family="Arial">Emax E1.2</text>
+          <circle cx="186" cy="23" r="4" fill="#2a2c30" stroke="#777" stroke-width=".6"/>
+          <!-- Unità Ekip -->
+          <rect x="18" y="36" width="174" height="84" rx="6" fill="#202226" stroke="#111" />
+          <rect x="27" y="45" width="96" height="66" rx="3" fill="#0a141a" id="screen" stroke="#000"/>
+          <g id="screenOn" opacity="0">
+            <rect x="27" y="45" width="96" height="66" rx="3" fill="#0f3a2a"/>
+            <text x="75" y="74" text-anchor="middle" font-size="16" font-weight="700" fill="#7dffb6" font-family="Arial">ON</text>
+            <text x="75" y="92" text-anchor="middle" font-size="7" fill="#7dffb6" font-family="Arial">Ekip · 1250 A</text>
+            <rect x="35" y="99" width="80" height="4" rx="2" fill="#7dffb655"/>
+            <rect x="35" y="99" width="62" height="4" rx="2" fill="#7dffb6"/>
+          </g>
+          <g fill="#4d5158" stroke="#16171a" stroke-width=".6">
+            <circle cx="146" cy="58" r="8"/><circle cx="172" cy="58" r="8"/>
+            <circle cx="146" cy="86" r="8"/><circle cx="172" cy="86" r="8"/>
+          </g>
+          <circle cx="159" cy="108" r="2.2" fill="#333" id="led"/>
+          <text x="128" y="116" font-size="5" fill="#aaa" font-family="Arial">Ekip Touch</text>
+          <!-- Targa -->
+          <rect x="18" y="130" width="88" height="46" rx="2" fill="#e6e5e0"/>
+          <g font-family="Arial" fill="#333">
+            <text x="23" y="140" font-size="6" font-weight="700">SACE Emax E1.2</text>
+            <text x="23" y="150" font-size="5">Iu 1250 A   Ue 690 V~</text>
+            <text x="23" y="158" font-size="5">Icu 50 kA   IEC 60947-2</text>
+            <text x="23" y="168" font-size="4.5" fill="#666">Made in Italy</text>
+          </g>
+          <!-- Indicatori -->
+          <rect x="116" y="130" width="76" height="20" rx="3" fill="#111"/>
+          <g id="stOpen"><rect x="118" y="132" width="72" height="16" rx="2" fill="#2e9b4f"/>
+            <text x="154" y="143.5" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="Arial">O  OPEN</text></g>
+          <g id="stClosed" opacity="0"><rect x="118" y="132" width="72" height="16" rx="2" fill="#e3001b"/>
+            <text x="154" y="143.5" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="Arial">I  CLOSED</text></g>
+          <rect x="116" y="156" width="76" height="20" rx="3" fill="#111"/>
+          <g id="spDis"><rect x="118" y="158" width="72" height="16" rx="2" fill="#f1f1ee"/>
+            <text x="154" y="169" text-anchor="middle" font-size="6.5" font-weight="700" fill="#222" font-family="Arial">DISCHARGED</text></g>
+          <g id="spChg" opacity="0"><rect x="118" y="158" width="72" height="16" rx="2" fill="#f5c400"/>
+            <text x="154" y="169" text-anchor="middle" font-size="6.5" font-weight="700" fill="#222" font-family="Arial">CHARGED</text></g>
+          <!-- Pulsanti -->
+          <rect x="18" y="186" width="174" height="44" rx="6" fill="#2c2f34"/>
+          <g>
+            <circle cx="52" cy="209" r="15" fill="#1a1b1e"/>
+            <circle cx="52" cy="209" r="12" fill="url(#gRed)"/>
+            <text x="52" y="213.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="Arial">O</text>
+          </g>
+          <g id="btnI">
+            <circle class="ring" cx="100" cy="209" r="16" fill="none" stroke="#5fe39a" stroke-width="2"/>
+            <circle cx="100" cy="209" r="15" fill="#1a1b1e"/>
+            <g class="cap"><circle cx="100" cy="209" r="12" fill="url(#gGreen)"/>
+            <text x="100" y="213.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" font-family="Arial">I</text></g>
+            <circle cx="100" cy="209" r="24" fill="transparent"/>
+          </g>
+          <rect x="140" y="199" width="38" height="20" rx="3" fill="#1a1b1e"/>
+          <circle cx="152" cy="209" r="5" fill="#6d7179"/><rect x="151" y="205" width="2" height="8" fill="#2a2a2a"/>
+          <text x="164" y="212" font-size="6" fill="#aaa" font-family="Arial">LOCK</text>
+          <!-- Leva di carica -->
+          <rect x="30" y="238" width="150" height="38" rx="7" fill="#17181b"/>
+          <g id="lever">
+            <rect x="52" y="248" width="110" height="12" rx="6" fill="url(#gLever)" stroke="#2a2c30" stroke-width=".6"/>
+            <rect x="52" y="248" width="28" height="12" rx="6" fill="#2b2d31"/>
+            <circle cx="156" cy="254" r="5" fill="#2b2d31"/>
+          </g>
+          <text x="105" y="284" text-anchor="middle" font-size="5" fill="#8a8e96" font-family="Arial">CHARGE</text>
+        </svg>
+      </div>
+      <!-- RETRO con terminali in rame -->
+      <div class="face f-back"><svg viewBox="0 0 210 296">
+        <defs><linearGradient id="gCu" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8663a"/><stop offset=".5" stop-color="#f0a46b"/><stop offset="1" stop-color="#9c4f27"/></linearGradient></defs>
+        <rect width="210" height="296" fill="#222428"/>
+        <g fill="url(#gCu)"><rect x="35" y="40" width="22" height="70" rx="2"/><rect x="94" y="40" width="22" height="70" rx="2"/><rect x="153" y="40" width="22" height="70" rx="2"/>
+        <rect x="35" y="186" width="22" height="70" rx="2"/><rect x="94" y="186" width="22" height="70" rx="2"/><rect x="153" y="186" width="22" height="70" rx="2"/></g>
+      </svg></div>
+      <!-- LATI con feritoie -->
+      <div class="face f-right"><svg viewBox="0 0 183 296" preserveAspectRatio="none">
+        <rect width="183" height="296" fill="#2c2e33"/>
+        <g fill="#1a1b1e"></g>
+        <rect x="10" y="10" width="163" height="276" rx="6" fill="none" stroke="#3d4046"/>
+      </svg><div class="shade" style="background:linear-gradient(90deg,#0004,#0009)"></div></div>
+      <div class="face f-left"><svg viewBox="0 0 183 296" preserveAspectRatio="none">
+        <rect width="183" height="296" fill="#2c2e33"/>
+        <rect x="10" y="10" width="163" height="276" rx="6" fill="none" stroke="#3d4046"/>
+      </svg><div class="shade" style="background:linear-gradient(90deg,#0008,#0003)"></div></div>
+      <div class="face f-top"><svg viewBox="0 0 210 183" preserveAspectRatio="none">
+        <rect width="210" height="183" fill="#4a4e55"/>
+        <g fill="#1d1f22" id="chutes"></g>
+      </svg><div class="shade" style="background:linear-gradient(#fff1,#0002)"></div></div>
+      <div class="face f-bottom"><svg viewBox="0 0 210 183"><rect width="210" height="183" fill="#151619"/></svg></div>
+    </div>
+  </div>
+  <div class="hint" id="hint">Premi il pulsante verde <b>I</b> per entrare</div>
+  <div class="sub" id="sub">puoi anche girarlo col dito</div>
+</section>
+
+<!-- VOTO -->
+<section id="vote" class="screen hidden">
+  <div class="vtop"><div class="pbulbs" id="pbulbs"></div><span id="count"></span></div>
+  <h2 id="qtext"></h2>
+  <input id="filter" type="search" placeholder="Scrivi nome o cognome…" enterkeyhint="done" autocapitalize="words" spellcheck="false" autocomplete="off">
+  <div class="names" id="names"></div>
+</section>
+<div class="bar hidden" id="bar"><button id="confirm" disabled>Conferma voto</button></div>
+
+<!-- FINE -->
+<section id="end" class="screen hidden">
+  <svg class="star" viewBox="0 0 24 24"><path d="M12 1.8l2.9 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.7 21l1.6-7.1L1.9 9.1l7.2-.7z"/></svg>
+  <h1 class="bn">Buon Natale</h1>
+  <p class="thanks" id="thanks">Grazie, il tuo voto è stato registrato.</p>
+  <button id="restart" hidden style="margin-top:28px;padding:10px 18px;border-radius:10px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:14px;cursor:pointer">↺ Ricomincia (solo demo)</button>
+</section>
+
+<canvas id="sparks" class="layer"></canvas>
+<div id="flash"></div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script type="module">
+import { DEMO, saveVote, getDone, markDone, deviceId } from "./store.js";
+
+const $ = s => document.querySelector(s);
+const NAMES = [...window.NAMES].sort((a,b)=>a.localeCompare(b,"it"));
+const QS = window.QUESTIONS;
+const COLORS = ["#ff3b3b","#ffd34d","#3ddc84","#4db8ff","#ff7ad9","#ff9a3d"];
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+deviceId();
+if (DEMO) { const d=document.createElement("div"); d.className="demo"; d.textContent="modalità demo · voti salvati solo su questo telefono"; document.body.appendChild(d); }
+
+/* ---------- dimensione interruttore ---------- */
+function fit(){
+  const k = Math.min(1.15, (innerHeight*0.52)/296, (innerWidth*0.56)/210);
+  document.documentElement.style.setProperty("--k", Math.max(.6,k).toFixed(3));
+}
+fit(); addEventListener("resize", fit);
+
+/* feritoie laterali e camere d'arco */
+(function details(){
+  const ns="http://www.w3.org/2000/svg";
+  const side=document.querySelector(".f-right svg g");
+  for(let i=0;i<14;i++){const r=document.createElementNS(ns,"rect");
+    Object.entries({x:30,y:30+i*17,width:123,height:6,rx:3}).forEach(([a,v])=>r.setAttribute(a,v));side.appendChild(r);}
+  const ch=document.getElementById("chutes");
+  for(let p=0;p<3;p++)for(let i=0;i<9;i++){const r=document.createElementNS(ns,"rect");
+    Object.entries({x:20+p*62,y:22+i*16,width:46,height:7,rx:2}).forEach(([a,v])=>r.setAttribute(a,v));ch.appendChild(r);}
+})();
+
+/* ---------- luci in alto ---------- */
+const bulbs=[];
+(function lights(){
+  const ns="http://www.w3.org/2000/svg", wire=$("#wire"), g=$("#bulbsG"), L=wire.getTotalLength(), n=15;
+  for(let i=0;i<n;i++){
+    const p=wire.getPointAtLength(L*(i+.5)/n);
+    const grp=document.createElementNS(ns,"g");
+    grp.setAttribute("transform",`translate(${p.x} ${p.y}) rotate(${(i%2?8:-8)})`);
+    grp.innerHTML=`<rect x="-2" y="0" width="4" height="4" fill="#2d4a35"/><ellipse class="bulb" cx="0" cy="10" rx="4" ry="7" fill="#2b2d33"/>`;
+    g.appendChild(grp); bulbs.push({el:grp.querySelector(".bulb"), c:COLORS[i%COLORS.length]});
+  }
+})();
+function lightsOn(){bulbs.forEach((b,i)=>setTimeout(()=>{b.el.setAttribute("fill",b.c);b.el.classList.add("on")}, i*70));}
+let twinkle=null;
+function startTwinkle(){ if(reduce||twinkle) return;
+  twinkle=setInterval(()=>{const b=bulbs[Math.random()*bulbs.length|0];b.el.style.opacity=.45;setTimeout(()=>b.el.style.opacity=1,260)},400);}
+
+/* ---------- neve ---------- */
+(function snow(){
+  const c=$("#snow"),x=c.getContext("2d");let W,H,fl=[];
+  function rs(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;}
+  rs();addEventListener("resize",rs);
+  const N=reduce?0:Math.round(Math.min(70,innerWidth/8));
+  for(let i=0;i<N;i++)fl.push({x:Math.random(),y:Math.random(),r:Math.random()*1.8+.6,s:Math.random()*.0009+.0004,d:Math.random()*6});
+  (function loop(t){x.clearRect(0,0,W,H);x.fillStyle="rgba(255,255,255,.55)";
+    for(const f of fl){f.y+=f.s;if(f.y>1.02){f.y=-.02;f.x=Math.random()}
+      const px=(f.x+Math.sin(t/2400+f.d)*.01)*W;x.beginPath();x.arc(px,f.y*H,f.r*devicePixelRatio,0,7);x.fill();}
+    requestAnimationFrame(loop)})(0);
+})();
+
+/* ---------- scintille ---------- */
+const sc=$("#sparks"),sx=sc.getContext("2d");let parts=[],sparkRun=false;
+function rsS(){sc.width=innerWidth*devicePixelRatio;sc.height=innerHeight*devicePixelRatio;}rsS();addEventListener("resize",rsS);
+function burst(px,py){
+  const d=devicePixelRatio;
+  for(let i=0;i<(reduce?0:90);i++){const a=Math.random()*Math.PI*2,v=Math.random()*9+2;
+    parts.push({x:px*d,y:py*d,vx:Math.cos(a)*v*d,vy:Math.sin(a)*v*d-3*d,l:1,c:Math.random()<.6?"#fff3b0":(Math.random()<.5?"#7dffb6":"#ffb347")});}
+  if(!sparkRun){sparkRun=true;requestAnimationFrame(stepS);}
+}
+function stepS(){sx.clearRect(0,0,sc.width,sc.height);sx.globalCompositeOperation="lighter";
+  parts=parts.filter(p=>p.l>0);for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.35*devicePixelRatio;p.vx*=.97;p.l-=.022;
+    sx.strokeStyle=p.c;sx.globalAlpha=Math.max(p.l,0);sx.lineWidth=2*devicePixelRatio;sx.beginPath();sx.moveTo(p.x,p.y);sx.lineTo(p.x-p.vx*1.6,p.y-p.vy*1.6);sx.stroke();}
+  sx.globalAlpha=1;if(parts.length)requestAnimationFrame(stepS);else{sparkRun=false;sx.clearRect(0,0,sc.width,sc.height);}}
+
+/* ---------- rotazione 3D ---------- */
+const br=$("#breaker"),stage=$("#stage");
+let dragX=0,dragY=0,drag=null,locked=false,ry=-30,rx=8,tRy=null,tRx=null,scale=1;
+stage.addEventListener("pointerdown",e=>{if(locked)return;drag={x:e.clientX,y:e.clientY,dx:dragX,dy:dragY,moved:false};stage.setPointerCapture(e.pointerId);});
+stage.addEventListener("pointermove",e=>{if(!drag)return;const mx=e.clientX-drag.x,my=e.clientY-drag.y;
+  if(Math.abs(mx)+Math.abs(my)>6)drag.moved=true;dragX=drag.dx+mx*.5;dragY=Math.max(-25,Math.min(25,drag.dy-my*.3));});
+stage.addEventListener("pointerup",e=>{if(!drag)return;const m=drag.moved;drag=null;if(!m&&!locked)activate();});
+(function spin(t){
+  if(tRy===null){ry=-26+Math.sin(t/1800)*14+dragX;rx=9+Math.sin(t/2300)*3+dragY;}
+  else{ry+=(tRy-ry)*.08;rx+=(tRx-rx)*.08;}
+  br.style.transform=`translateY(${Math.sin(t/900)*4}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`;
+  requestAnimationFrame(spin);
+})(0);
+
+/* ---------- accensione ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const front=$("#frontSvg");
+async function activate(){
+  locked=true; $("#hint").style.opacity=0; $("#sub").style.opacity=0;
+  tRy=0; tRx=4; // si gira di fronte
+  // ricarica la molla con la leva
+  const lever=$("#lever");
+  for(let i=0;i<2;i++){lever.style.transform="rotate(-24deg)";await sleep(230);lever.style.transform="rotate(0)";await sleep(230);}
+  $("#spDis").setAttribute("opacity",0);$("#spChg").setAttribute("opacity",1);
+  await sleep(250);
+  // preme I
+  front.classList.add("pressed");
+  await sleep(140);
+  $("#stOpen").setAttribute("opacity",0);$("#stClosed").setAttribute("opacity",1);
+  $("#spChg").setAttribute("opacity",0);$("#spDis").setAttribute("opacity",1);
+  $("#screenOn").setAttribute("opacity",1);$("#led").setAttribute("fill","#3ddc84");
+  const r=$("#btnI").getBoundingClientRect(); burst(r.left+r.width/2,r.top+r.height/2);
+  const fl=$("#flash"); fl.style.transition="none"; fl.style.opacity=.55;
+  requestAnimationFrame(()=>{fl.style.transition="opacity .6s";fl.style.opacity=0;});
+  if(navigator.vibrate) navigator.vibrate(40);
+  setTimeout(()=>front.classList.remove("pressed"),180);
+  lightsOn(); startTwinkle();
+  await sleep(1500);
+  // zoom e passaggio al voto
+  const z=performance.now();
+  await new Promise(res=>{(function zm(){const p=Math.min(1,(performance.now()-z)/700);scale=1+p*p*1.6;if(p<1)requestAnimationFrame(zm);else res();})();});
+  $("#intro").classList.add("hidden");
+  setTimeout(()=>$("#intro").style.display="none",700);
+  startVoting();
+}
+
+/* ---------- votazioni ---------- */
+let qi=0, selected=null;
+const pb=$("#pbulbs");
+QS.forEach((q,i)=>{const s=document.createElement("span");s.className="pb";s.style.setProperty("--c",COLORS[i%COLORS.length]);pb.appendChild(s);});
+function nextIndex(){const d=getDone();return QS.findIndex(q=>!d.includes(q.id));}
+function renderProgress(){const d=getDone();[...pb.children].forEach((b,i)=>{b.classList.toggle("on",d.includes(QS[i].id));b.classList.toggle("cur",i===qi&&!d.includes(QS[i].id));});
+  $("#count").textContent=`${Math.min(qi+1,QS.length)} / ${QS.length}`;}
+const norm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const esc=t=>t.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function renderNames(){
+  const box=$("#names"), raw=$("#filter").value, f=norm(raw);
+  if(selected && raw!==selected){selected=null;$("#confirm").disabled=true;}
+  box.innerHTML="";
+  if(!f){box.innerHTML=`<div class="empty">Inizia a scrivere: compariranno i nomi.</div>`;return;}
+  const scored=NAMES.map(n=>{const nn=norm(n);const words=nn.split(/\s+/);
+      const s=nn.startsWith(f)?0:words.some(w=>w.startsWith(f))?1:nn.includes(f)?2:-1;return [n,s];})
+    .filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],"it")).slice(0,8);
+  if(!scored.length){box.innerHTML=`<div class="empty">Nessun nome trovato</div>`;return;}
+  for(const [n] of scored){const b=document.createElement("button");b.className="name"+(n===selected?" sel":"");
+    const i=norm(n).indexOf(f);
+    b.innerHTML=i>=0?esc(n.slice(0,i))+"<mark>"+esc(n.slice(i,i+f.length))+"</mark>"+esc(n.slice(i+f.length)):esc(n);
+    b.onclick=()=>{selected=n;$("#filter").value=n;$("#filter").blur();$("#confirm").disabled=false;renderNames();};
+    box.appendChild(b);}
+}
+function showQuestion(){
+  selected=null;$("#confirm").disabled=true;$("#filter").value="";
+  const q=QS[qi];const h=$("#qtext");h.classList.add("out");
+  setTimeout(()=>{h.textContent=q.text;h.classList.remove("out");},reduce?0:220);
+  renderProgress();renderNames();$("#names").scrollTop=0;
+}
+function startVoting(){
+  qi=nextIndex(); if(qi<0) return showEnd();
+  document.body.classList.add("voting");$("#vote").classList.remove("hidden");$("#bar").classList.remove("hidden");showQuestion();
+}
+$("#filter").addEventListener("input",renderNames);
+$("#confirm").addEventListener("click",async()=>{
+  if(!selected)return;const btn=$("#confirm");btn.disabled=true;btn.textContent="Invio…";
+  try{const res=await saveVote(QS[qi].id,selected);markDone(QS[qi].id);
+    if(res==="already")toast("Avevi già votato questa domanda");}
+  catch(e){console.error(e);toast("Connessione assente, riprova");btn.disabled=false;btn.textContent="Conferma voto";return;}
+  btn.textContent="Conferma voto";
+  qi=nextIndex(); if(qi<0){renderProgress();return setTimeout(showEnd,350);} showQuestion();
+});
+function showEnd(){
+  document.body.classList.remove("voting");
+  $("#vote").classList.add("hidden");$("#bar").classList.add("hidden");
+  const e=$("#end");e.classList.remove("hidden");e.classList.add("show");lightsOn();startTwinkle();
+}
+if(DEMO){const r=$("#restart");r.hidden=false;r.onclick=()=>{try{["xmas_done","xmas_demo_votes","xmas_device_id"].forEach(k=>localStorage.removeItem(k))}catch{}location.reload();};}
+function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200);}
+
+/* chi ha già finito vede direttamente gli auguri */
+if(nextIndex()<0){$("#intro").style.display="none";$("#thanks").innerHTML="Hai già votato da questo telefono.";showEnd();}
+</script>
+</body>
+</html>

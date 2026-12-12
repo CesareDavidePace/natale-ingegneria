@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>QR code · Cena di Natale</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#fff;color:#111;text-align:center}
+h1{font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:clamp(34px,6vw,60px);margin:0}
+.sub{font-size:clamp(16px,2.4vw,22px);color:#444;margin:0}
+#qr{width:min(78vw,62vh,520px);aspect-ratio:1;padding:18px;border:3px solid #ff000f;border-radius:22px}
+#qr svg{width:100%;height:100%;display:block}
+.url{font-size:15px;color:#555;word-break:break-all}
+.tools{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:640px}
+.tools input{flex:1 1 320px;padding:12px 14px;border:1px solid #ccc;border-radius:10px;font-size:16px}
+button{padding:12px 18px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;cursor:pointer}
+button.red{background:#ff000f}
+@media print{.tools,.hint{display:none}body{min-height:auto;padding-top:40px}}
+.hint{font-size:13px;color:#888;max-width:560px}
+</style>
+</head>
+<body>
+<h1>Vota anche tu!</h1>
+<p class="sub">Inquadra il codice con la fotocamera del telefono</p>
+<div id="qr"></div>
+<div class="url" id="url"></div>
+<div class="tools">
+  <input id="in" type="url" aria-label="Indirizzo del sito">
+  <button id="png" class="red">Scarica immagine</button>
+  <button id="print">Stampa</button>
+</div>
+<p class="hint">L'indirizzo viene preso in automatico da questa pagina. Se vuoi, puoi cambiarlo nella casella qui sopra.</p>
+<script src="qrcode.js"></script>
+<script>
+{
+  const base = location.href.replace(/[#?].*$/,"").replace(/qr\.html$/,"");
+  const inp = document.getElementById("in"); inp.value = base;
+  function draw(){
+    const q = qrcode(0,"M"); q.addData(inp.value.trim()); q.make();
+    document.getElementById("qr").innerHTML = q.createSvgTag({cellSize:8, margin:0, scalable:true});
+    document.getElementById("url").textContent = inp.value.trim();
+  }
+  inp.addEventListener("input", draw); draw();
+  document.getElementById("print").onclick = () => print();
+  document.getElementById("png").onclick = () => {
+    const q = qrcode(0,"M"); q.addData(inp.value.trim()); q.make();
+    const n = q.getModuleCount(), cell = 24, m = 4*cell, size = n*cell + 2*m;
+    const c = document.createElement("canvas"); c.width = c.height = size;
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0,0,size,size); x.fillStyle = "#000";
+    for(let r=0;r<n;r++) for(let k=0;k<n;k++) if(q.isDark(r,k)) x.fillRect(m+k*cell, m+r*cell, cell, cell);
+    const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "qr-cena-natale.png"; a.click();
+  };
+}
+</script>
+</body>
+</html>
