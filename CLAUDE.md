@@ -5,10 +5,10 @@ Va pubblicato su **GitHub Pages**, mentre i voti vengono salvati su **Firebase F
 
 ## File
 - `index.html` — pagina per votare: intro con interruttore SACE Emax E1.2 in 3D (CSS), 8 domande con ricerca dei nomi, schermata finale "Buon Natale".
-- `risultati.html` — proclamazione dei vincitori, protetta da password (hash SHA-256 in `config.js`). Password attuale: `emax-natale`. Ha il tasto "Scarica voti" per esportare un CSV.
-- `admin.html` — pannello per aprire/chiudere il voto e programmare inizio/fine (documento `settings/voting`). Accesso con Firebase Authentication (email/password); in `firestore.rules` solo l'UID admin può scrivere gli orari (segnaposto `INCOLLA_QUI_IL_TUO_UID` finché l'utente non lo fornisce). Nessun documento = voto sempre aperto.
+- `risultati.html` — proclamazione dei vincitori, stessa password del pannello admin (login Firebase Auth come `ADMIN_EMAIL`, vedi `config.js`). Password attuale: `emax-natale`. Ha il tasto "Scarica voti" per esportare un CSV.
+- `admin.html` — pannello per aprire/chiudere il voto, programmare inizio/fine (documento `settings/voting`) e svuotare i voti (incrementa `round`: i telefoni con un round diverso azzerano lo stato locale). Si entra con la sola password (login Firebase Auth come `ADMIN_EMAIL`); in `firestore.rules` solo l'UID admin può scrivere gli orari, leggere e cancellare i voti (segnaposto `INCOLLA_QUI_IL_TUO_UID` finché l'utente non lo fornisce). Nessun documento = voto sempre aperto.
 - `qr.html` + `qrcode.js` — generatore del QR code del sito (libreria MIT locale, nessuna CDN).
-- `config.js` — **unico file da modificare**: `FIREBASE_CONFIG`, `RESULTS_PASSWORD_SHA256`, `NAMES` (per ora 60 nomi inventati), `QUESTIONS` (il campo `prize` compare solo nei risultati).
+- `config.js` — **unico file da modificare**: `FIREBASE_CONFIG`, `ADMIN_EMAIL` (+ hash SHA-256 della password solo per la modalità demo), `NAMES` (per ora 60 nomi inventati), `QUESTIONS` (il campo `prize` compare solo nei risultati).
 - `store.js` — salvataggio dei voti. Se `apiKey` è vuota parte la modalità demo, con i voti in localStorage.
 - `firestore.rules` — regole: solo creazione di `votes/{deviceId}_{q}` e solo dentro la finestra di `settings/voting`, nessun update/delete, lettura aperta.
 

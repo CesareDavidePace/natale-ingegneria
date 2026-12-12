@@ -45,6 +45,7 @@ button:disabled{opacity:.3;cursor:default}
   <h1>Area riservata</h1>
   <p>Inserisci la password per vedere i risultati.</p>
   <form id="pwf" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
+    <input type="text" name="username" value="admin" autocomplete="username" hidden>
     <input id="pw" type="password" placeholder="Password" autocomplete="current-password"
       style="padding:12px 16px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:16px;min-width:220px">
     <button class="main" type="submit">Entra</button>
@@ -71,7 +72,7 @@ button:disabled{opacity:.3;cursor:default}
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, loadVotes } from "./store.js";
+import { DEMO, loadVotes, watchAdmin, adminLogin, adminLogout } from "./store.js";
 const $=s=>document.querySelector(s), QS=window.QUESTIONS, NAMES=window.NAMES;
 let i=0, busy=false;
 if(DEMO) $("#note").textContent += " · modalità demo (voti di questo browser)";
@@ -141,16 +142,16 @@ function step(){x.clearRect(0,0,c.width,c.height);P=P.filter(p=>p.l>0&&p.y<c.hei
   for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.5*devicePixelRatio;p.vx*=.985;p.r+=.15;p.l-=.004;
     x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore();}
   if(P.length)requestAnimationFrame(step);}
-const HASH=(window.RESULTS_PASSWORD_SHA256||"").toLowerCase();
 const gate=$("#gate"), gerr=$("#gerr");
-async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
-function unlock(){gate.style.display="none";document.body.classList.remove("locked");$("#out").hidden=false;show();counts(QS[0].id).catch(()=>{});}
+let unlocked=false;
+function unlock(){if(unlocked)return;unlocked=true;gate.style.display="none";document.body.classList.remove("locked");$("#out").hidden=false;show();counts(QS[0].id).catch(()=>{});}
+// stessa password della dashboard (admin.html): se lì hai già fatto l'accesso, qui si entra da soli
+watchAdmin(ok=>{if(ok)unlock();else $("#pw").focus();});
 $("#pwf").addEventListener("submit",async e=>{e.preventDefault();gerr.textContent="";
-  if(await sha($("#pw").value)===HASH){try{sessionStorage.setItem("xmas_admin","1")}catch{}unlock();}
-  else{gerr.textContent="Password sbagliata";$("#pw").select();}});
-$("#out").onclick=()=>{try{sessionStorage.removeItem("xmas_admin")}catch{}location.reload();};
-let ok=false;try{ok=sessionStorage.getItem("xmas_admin")==="1"}catch{}
-if(ok) unlock(); else $("#pw").focus();
+  const r=await adminLogin($("#pw").value);
+  if(r==="ok"){if(DEMO)unlock();}
+  else{gerr.textContent={wrong:"Password sbagliata",setup:"Accesso non ancora configurato su Firebase",slow:"Troppi tentativi, riprova tra poco"}[r]||"Errore di connessione";$("#pw").select();}});
+$("#out").onclick=async()=>{await adminLogout();location.reload();};
 </script>
 </body>
 </html>

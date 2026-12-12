@@ -49,6 +49,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
 .links .btn{font-size:14px;padding:12px 8px}
 .err{border-color:#ff6b6b66;background:#ff000f14;color:#ffc9c9;font-size:14px;line-height:1.5}
 .err code{background:#0006;padding:2px 6px;border-radius:6px;word-break:break-all;color:#fff}
+.danger{border-color:#ff000f44}
 .uid{font-size:12px;color:#ffffff55;text-align:center;margin-top:18px;word-break:break-all}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;border:1px solid #ffffff22;padding:10px 16px;
   border-radius:10px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
@@ -63,9 +64,9 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
   <!-- ACCESSO -->
   <section id="login" hidden>
     <h1 style="margin-bottom:6px">Pannello votazione</h1>
-    <p class="hint" style="margin:0 0 20px">Accedi con l'account amministratore creato su Firebase.</p>
+    <p class="hint" style="margin:0 0 20px">Area riservata. È la stessa password della pagina dei risultati.</p>
     <form id="lform" class="card">
-      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
       <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required></div>
       <button class="light" style="width:100%" type="submit" id="lbtn">Entra</button>
       <p id="lerr"></p>
@@ -113,9 +114,15 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
 
     <div class="card err" id="perm" hidden></div>
 
+    <div class="card danger">
+      <h2>Svuota votazioni</h2>
+      <p class="hint" style="margin:0 0 14px">Cancella <b>tutti</b> i voti dal database. I telefoni che avevano già votato potranno votare di nuovo. Utile dopo le prove, prima della cena. Non si può annullare.</p>
+      <button class="stop" style="width:100%" id="wipe">🗑 Svuota tutte le votazioni</button>
+    </div>
+
     <div class="links">
       <a class="btn" href="./" target="_blank">Sito di voto</a>
-      <a class="btn" href="risultati.html" target="_blank">Risultati</a>
+      <a class="btn" href="risultati.html" target="_blank">Premiazione</a>
       <a class="btn" href="qr.html" target="_blank">QR code</a>
     </div>
     <div class="uid" id="uid"></div>
@@ -125,10 +132,10 @@ label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, votingState, watchSettings, saveSettings, watchVotes, adminAuth } from "./store.js";
+import { DEMO, votingState, watchSettings, saveSettings, watchVotes, watchAdmin, adminLogin, adminLogout, adminUid, clearVotes, roundOf } from "./store.js";
 const $=s=>document.querySelector(s);
 const two=n=>String(n).padStart(2,"0");
-let settings=null, loaded=false, dirty=false, uid="";
+let settings=null, loaded=false, dirty=false, nvotes=0;
 
 /* ---------- utilità date ---------- */
 const toInput=t=>{if(t==null)return "";const d=new Date(t);return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;};
@@ -160,17 +167,26 @@ function fillInputs(){
 setInterval(render,1000);
 
 /* ---------- salvataggio ---------- */
+async function denied(e){
+  if(!(e&&e.code==="permission-denied"))return false;
+  const p=$("#perm");p.hidden=false;
+  p.innerHTML=`<b>Firebase ha rifiutato l'operazione.</b><br>Le regole pubblicate non riconoscono questo account: in <code>firestore.rules</code> deve esserci l'UID <code>${await adminUid()}</code>, e le regole vanno ripubblicate su Firebase.`;
+  p.scrollIntoView({behavior:"smooth",block:"center"});
+  return true;
+}
 async function save(start,end,msg){
   $("#perm").hidden=true;
   try{await saveSettings(start,end);dirty=false;toast(msg);}
-  catch(e){console.error(e);
-    if(e&&e.code==="permission-denied"){
-      const p=$("#perm");p.hidden=false;
-      p.innerHTML=`<b>Questo account non è autorizzato a cambiare gli orari.</b><br>Il suo UID è <code>${uid}</code>: va inserito in <code>firestore.rules</code> al posto di <code>INCOLLA_QUI_IL_TUO_UID</code>, e le regole vanno ripubblicate su Firebase.`;
-      p.scrollIntoView({behavior:"smooth",block:"center"});
-    }else toast("Errore di connessione, riprova");
-  }
+  catch(e){console.error(e);if(!await denied(e))toast("Errore di connessione, riprova");}
 }
+$("#wipe").onclick=async()=>{
+  if(!confirm(`Cancellare TUTTI i voti (${nvotes} in totale)? Non si può annullare.`))return;
+  if((prompt('Per confermare scrivi SVUOTA')||"").trim().toUpperCase()!=="SVUOTA")return toast("Annullato");
+  const b=$("#wipe");b.disabled=true;b.textContent="Cancellazione…";$("#perm").hidden=true;
+  try{await clearVotes(roundOf(settings));toast("Votazioni svuotate");}
+  catch(e){console.error(e);if(!await denied(e))toast("Errore di connessione, riprova");}
+  b.disabled=false;b.textContent="🗑 Svuota tutte le votazioni";
+};
 $("#openNow").onclick=()=>{const now=Date.now(),end=ms(settings?.end);
   save(now,end&&end>now?end:null,"Votazione aperta");};
 $("#closeNow").onclick=()=>{if(!confirm("Chiudere la votazione adesso?"))return;
@@ -194,27 +210,21 @@ function showDash(){
   $("#login").hidden=true;$("#dash").hidden=false;
   if(started)return;started=true;
   watchSettings(s=>{settings=s;loaded=true;render();fillInputs();});
-  watchVotes(v=>{$("#nvoters").textContent=new Set(v.map(x=>x.deviceId)).size;$("#nvotes").textContent=v.length;});
+  watchVotes(v=>{nvotes=v.length;$("#nvoters").textContent=new Set(v.map(x=>x.deviceId)).size;$("#nvotes").textContent=v.length;});
 }
-if(DEMO){
-  $("#uid").textContent="modalità demo · nessun accesso richiesto";$("#logout").hidden=true;showDash();
-}else{
-  const {au,auth}=await adminAuth();
-  au.onAuthStateChanged(auth,u=>{
-    if(u){uid=u.uid;$("#uid").textContent=`Accesso come ${u.email} · UID ${u.uid}`;showDash();}
-    else{$("#dash").hidden=true;$("#login").hidden=false;$("#email").focus();}
-  });
-  $("#lform").addEventListener("submit",async e=>{
-    e.preventDefault();$("#lerr").textContent="";$("#lbtn").disabled=true;
-    try{await au.signInWithEmailAndPassword(auth,$("#email").value.trim(),$("#pw").value);}
-    catch(err){console.error(err);
-      $("#lerr").textContent=/invalid|wrong|not-found|credential/.test(err.code||"")?"Email o password sbagliate"
-        :err.code==="auth/operation-not-allowed"?"Su Firebase non è attivo l'accesso con email e password"
-        :err.code==="auth/too-many-requests"?"Troppi tentativi, riprova tra poco":"Errore di connessione";}
-    $("#lbtn").disabled=false;
-  });
-  $("#logout").onclick=()=>au.signOut(auth);
-}
+watchAdmin(ok=>{
+  if(ok)showDash();
+  else{$("#dash").hidden=true;$("#login").hidden=false;$("#pw").focus();}
+});
+$("#uid").textContent=DEMO?"modalità demo":"";
+$("#lform").addEventListener("submit",async e=>{
+  e.preventDefault();$("#lerr").textContent="";$("#lbtn").disabled=true;
+  const r=await adminLogin($("#pw").value);
+  if(r==="ok"){if(DEMO)showDash();}
+  else{$("#lerr").textContent={wrong:"Password sbagliata",setup:"Su Firebase non è ancora attivo l'accesso con email e password",slow:"Troppi tentativi, riprova tra poco"}[r]||"Errore di connessione";$("#pw").select();}
+  $("#lbtn").disabled=false;
+});
+$("#logout").onclick=async()=>{await adminLogout();location.reload();};
 </script>
 </body>
 </html>

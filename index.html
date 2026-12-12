@@ -302,7 +302,7 @@ body.voting .demo{display:none}
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId, votingState, watchSettings } from "./store.js";
+import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId, votingState, watchSettings, roundOf, localRound, resetLocal } from "./store.js";
 
 const $ = s => document.querySelector(s);
 const NAMES = [...window.NAMES].sort((a,b)=>a.localeCompare(b,"it"));
@@ -535,7 +535,16 @@ function applyState(){
 }
 let sent=isSent();
 if(sent){$("#intro").style.display="none";$("#thanks").textContent="Hai già votato.";showEnd();}
-else{watchSettings(s=>{settings=s;applyState();}).catch(e=>console.error(e));setInterval(applyState,1000);}
+watchSettings(s=>{
+  // votazioni svuotate dall'amministratore: si riparte da zero anche su questo telefono
+  if(roundOf(s)!==localRound()){
+    const had=sent||Object.keys(draft).length>0;
+    resetLocal(roundOf(s));
+    if(had)return location.reload();
+  }
+  settings=s;applyState();
+}).catch(e=>console.error(e));
+setInterval(applyState,1000);
 </script>
 </body>
 </html>

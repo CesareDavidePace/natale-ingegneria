@@ -15,10 +15,11 @@ window.FIREBASE_CONFIG = {
   appId: "1:235302481867:web:46cffa80fc8548a548104e"
 };
 
-// 2) Password della pagina risultati (risultati.html).
-//    Qui c'è solo l'impronta cifrata (SHA-256), non la password in chiaro.
-//    La password non è scritta qui perché questo file su GitHub è pubblico.
-//    Per cambiarla vedi il README.
+// 2) Accesso amministratore (admin.html e risultati.html): una sola password.
+//    La controlla Firebase Authentication: è la password dell'utente ADMIN_EMAIL
+//    (Firebase → Authentication → Users). L'indirizzo non riceve email, serve solo come nome utente.
+window.ADMIN_EMAIL = "admin@natale-ingegneria.firebaseapp.com";
+//    Solo per la modalità demo (senza Firebase): impronta SHA-256 della password.
 window.RESULTS_PASSWORD_SHA256 = "65182b63534d1317e95b4e2b73a2c634882d827f83d843c5ce5a4e1e503ddafe";
 
 // 3) Nomi tra cui votare (per ora inventati: sostituiscili con quelli veri)

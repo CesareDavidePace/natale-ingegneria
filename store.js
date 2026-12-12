@@ -121,11 +121,44 @@ export async function watchSettings(cb) {
 }
 
 // Salva gli orari (millisecondi o null). Solo l'amministratore può farlo.
+function demoSettings(patch) {
+  const cur = JSON.parse(safeGet("xmas_demo_settings") || "null") || {};
+  safeSet("xmas_demo_settings", JSON.stringify({ ...cur, ...patch }));
+  dispatchEvent(new Event("xmas-demo-settings"));
+}
 export async function saveSettings(start, end) {
-  if (DEMO) { safeSet("xmas_demo_settings", JSON.stringify({ start, end })); dispatchEvent(new Event("xmas-demo-settings")); return; }
+  if (DEMO) return demoSettings({ start, end });
   await init();
   const T = v => v == null ? null : fs.Timestamp.fromMillis(v);
-  await fs.setDoc(fs.doc(db, "settings", "voting"), { start: T(start), end: T(end), updatedAt: fs.serverTimestamp() });
+  await fs.setDoc(fs.doc(db, "settings", "voting"),
+    { start: T(start), end: T(end), updatedAt: fs.serverTimestamp() }, { merge: true });
+}
+
+// "Giro" di votazione: cambia quando si svuotano i voti, così i telefoni
+// che avevano già votato possono votare di nuovo.
+export const roundOf = s => (s && s.round) || 0;
+export function localRound() { return Number(safeGet("xmas_round") || 0); }
+export function resetLocal(round) {
+  try { ["xmas_sent", "xmas_done", "xmas_draft"].forEach(k => localStorage.removeItem(k)); } catch {}
+  safeSet("xmas_round", String(round));
+}
+
+// Svuota tutte le votazioni (solo amministratore) e apre un nuovo giro
+export async function clearVotes(currentRound) {
+  if (DEMO) {
+    try { localStorage.removeItem("xmas_demo_votes"); } catch {}
+    return demoSettings({ round: currentRound + 1 });
+  }
+  await init();
+  const snap = await fs.getDocs(fs.collection(db, "votes"));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const b = fs.writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+    await b.commit();
+  }
+  await fs.setDoc(fs.doc(db, "settings", "voting"),
+    { round: currentRound + 1, updatedAt: fs.serverTimestamp() }, { merge: true });
+  return snap.docs.length;
 }
 
 // Voti in tempo reale (per il contatore della dashboard)
@@ -136,9 +169,53 @@ export async function watchVotes(cb) {
     err => console.error("voti non leggibili", err));
 }
 
-// Accesso dell'amministratore (Firebase Authentication, email e password)
-export async function adminAuth() {
-  await init();
-  const au = await import(`${CDN}/firebase-auth.js`);
-  return { au, auth: au.getAuth(app) };
+// ---------------------------------------------------------------------
+// Accesso amministratore: una sola password (utente ADMIN_EMAIL su
+// Firebase Authentication). L'accesso resta valido su questo browser
+// finché non si preme "Esci", ed è condiviso tra admin.html e risultati.html.
+// ---------------------------------------------------------------------
+let authP = null;
+function authMod() {
+  if (!authP) authP = init().then(async () => {
+    const au = await import(`${CDN}/firebase-auth.js`);
+    return { au, auth: au.getAuth(app) };
+  });
+  return authP;
+}
+async function sha256(t) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+// cb(true/false) subito e a ogni cambio di accesso
+export async function watchAdmin(cb) {
+  if (DEMO) { cb(safeGet("xmas_demo_admin") === "1"); return; }
+  const { au, auth } = await authMod();
+  au.onAuthStateChanged(auth, u => cb(!!u));
+}
+// Ritorna "ok", "wrong" (password sbagliata), "setup" (Firebase non configurato) o "error"
+export async function adminLogin(password) {
+  if (DEMO) {
+    if (await sha256(password) !== (window.RESULTS_PASSWORD_SHA256 || "").toLowerCase()) return "wrong";
+    safeSet("xmas_demo_admin", "1"); return "ok";
+  }
+  const { au, auth } = await authMod();
+  try { await au.signInWithEmailAndPassword(auth, window.ADMIN_EMAIL, password); return "ok"; }
+  catch (e) {
+    console.error(e);
+    const c = (e && e.code) || "";
+    if (/invalid|wrong|not-found|credential/.test(c)) return "wrong";
+    if (/operation-not-allowed|configuration-not-found/.test(c)) return "setup";
+    if (/too-many-requests/.test(c)) return "slow";
+    return "error";
+  }
+}
+export async function adminLogout() {
+  if (DEMO) { try { localStorage.removeItem("xmas_demo_admin"); } catch {} return; }
+  const { au, auth } = await authMod();
+  await au.signOut(auth);
+}
+export async function adminUid() {
+  if (DEMO) return "demo";
+  const { auth } = await authMod();
+  return auth.currentUser ? auth.currentUser.uid : "";
 }
