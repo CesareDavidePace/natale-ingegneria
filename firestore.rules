@@ -1,11 +1,31 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // UID dell'amministratore (Firebase → Authentication → Users → "UID utente").
+    // Solo lui può cambiare gli orari della votazione da admin.html.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'INCOLLA_QUI_IL_TUO_UID';
+    }
+
+    // Orari: nessun documento = sempre aperta;
+    // altrimenti aperta da start (incluso) a end (escluso, se impostato).
+    function votingOpen() {
+      let path = /databases/$(database)/documents/settings/voting;
+      return !exists(path) || (
+        get(path).data.start != null
+        && request.time >= get(path).data.start
+        && (get(path).data.end == null || request.time < get(path).data.end)
+      );
+    }
+
     // Un documento per (dispositivo, domanda): id = <deviceId>_<idDomanda>
     match /votes/{voteId} {
-      // Si può solo CREARE: niente modifiche né cancellazioni,
-      // quindi lo stesso telefono non può votare due volte la stessa domanda.
-      allow create: if request.resource.data.keys().hasOnly(['deviceId','q','name','ts'])
+      // Si può solo CREARE, e solo mentre la votazione è aperta:
+      // niente modifiche né cancellazioni, quindi lo stesso telefono
+      // non può votare due volte la stessa domanda.
+      allow create: if votingOpen()
+                    && request.resource.data.keys().hasOnly(['deviceId','q','name','ts'])
                     && voteId == request.resource.data.deviceId + '_' + request.resource.data.q
                     && request.resource.data.name is string
                     && request.resource.data.name.size() < 80
@@ -14,6 +34,14 @@ service cloud.firestore {
       // Lettura aperta: serve alla pagina risultati.html (protetta da password)
       allow read: if true;
     }
+
+    // Orari della votazione: li leggono tutti, li cambia solo l'amministratore
+    match /settings/voting {
+      allow read: if true;
+      allow write: if isAdmin()
+                   && request.resource.data.keys().hasOnly(['start','end','updatedAt']);
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

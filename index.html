@@ -109,6 +109,12 @@ canvas.layer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .ghost{flex:0 0 auto;padding:16px 18px;border-radius:14px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:15px;cursor:pointer}
 #confirm:not(:disabled):active{transform:scale(.98)}
 
+/* ---------- Votazione chiusa ---------- */
+#closed{z-index:12;justify-content:center;text-align:center;padding:24px;background:radial-gradient(120% 80% at 50% 35%,var(--bg1),var(--bg2) 70%)}
+#closed .ctitle{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(30px,8vw,46px);margin:0 0 12px}
+#closed .cmsg{color:var(--mute);font-size:16px;line-height:1.5;margin:0;max-width:360px}
+#closed .cdown{font-size:clamp(36px,11vw,60px);font-weight:700;font-variant-numeric:tabular-nums;margin-top:22px;letter-spacing:.02em}
+
 /* ---------- Fine ---------- */
 #end{justify-content:center;text-align:center;padding:24px}
 .star{width:70px;height:70px;margin-bottom:18px;filter:drop-shadow(0 0 18px #ffd76a)}
@@ -275,6 +281,13 @@ body.voting .demo{display:none}
 </section>
 <div class="bar hidden" id="rbar"><div class="rbtns"><button class="ghost" id="rreset">↺ Ricomincia</button><button id="send">Invia i voti</button></div></div>
 
+<!-- VOTAZIONE CHIUSA / NON ANCORA APERTA -->
+<section id="closed" class="screen hidden">
+  <h1 class="ctitle" id="ctitle"></h1>
+  <p class="cmsg" id="cmsg"></p>
+  <div class="cdown" id="cdown"></div>
+</section>
+
 <!-- FINE -->
 <section id="end" class="screen hidden">
   <svg class="star" viewBox="0 0 24 24"><path d="M12 1.8l2.9 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.7 21l1.6-7.1L1.9 9.1l7.2-.7z"/></svg>
@@ -289,7 +302,7 @@ body.voting .demo{display:none}
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId } from "./store.js";
+import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId, votingState, watchSettings } from "./store.js";
 
 const $ = s => document.querySelector(s);
 const NAMES = [...window.NAMES].sort((a,b)=>a.localeCompare(b,"it"));
@@ -483,7 +496,9 @@ function showReview(){
 $("#send").addEventListener("click",async()=>{
   if(nextIndex()>=0){qi=nextIndex();return showVote();}
   const btn=$("#send");btn.disabled=true;btn.textContent="Invio…";
-  try{const res=await submitVotes(draft);markSent();
+  try{const res=await submitVotes(draft);
+    if(res==="closed"){btn.disabled=false;btn.textContent="Invia i voti";applyState();return toast("La votazione è chiusa");}
+    markSent();sent=true;
     if(res==="already")$("#thanks").textContent="Hai già votato.";}
   catch(e){console.error(e);toast("Connessione assente, riprova");btn.disabled=false;btn.textContent="Invia i voti";return;}
   showEnd();
@@ -496,8 +511,31 @@ function showEnd(){
 if(DEMO){const r=$("#restart");r.hidden=false;r.onclick=()=>{try{["xmas_done","xmas_draft","xmas_sent","xmas_demo_votes","xmas_device_id"].forEach(k=>localStorage.removeItem(k))}catch{}location.reload();};}
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200);}
 
-/* chi ha già inviato vede direttamente gli auguri */
-if(isSent()){$("#intro").style.display="none";$("#thanks").textContent="Hai già votato.";showEnd();}
+/* ---------- orari della votazione (impostati da admin.html) ---------- */
+let settings; // undefined finché non arrivano dal database
+const two=n=>String(n).padStart(2,"0");
+function when(t){const d=new Date(t),now=new Date(),h=`${two(d.getHours())}:${two(d.getMinutes())}`;
+  return d.toDateString()===now.toDateString()?`alle ${h}`:`il ${d.getDate()}/${d.getMonth()+1} alle ${h}`;}
+function countdown(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=s/3600|0,m=(s%3600)/60|0,x=s%60;
+  return h?`${h}:${two(m)}:${two(x)}`:`${two(m)}:${two(x)}`;}
+function applyState(){
+  if(sent||settings===undefined)return;
+  const st=votingState(settings);
+  if(st.open){hide("#closed");return;}
+  if(st.reason==="after"){
+    $("#ctitle").textContent="Votazioni chiuse";
+    $("#cmsg").textContent="Grazie a tutti! Tra poco la premiazione.";
+    $("#cdown").textContent="";
+  }else{
+    $("#ctitle").textContent="Votazioni non ancora aperte";
+    $("#cmsg").textContent=st.start?`Si apriranno ${when(st.start)}. Questa pagina si sbloccherà da sola.`:"Le apriremo durante la cena: tieni aperta questa pagina, si sbloccherà da sola.";
+    $("#cdown").textContent=st.start?countdown(st.start-Date.now()):"";
+  }
+  show("#closed");
+}
+let sent=isSent();
+if(sent){$("#intro").style.display="none";$("#thanks").textContent="Hai già votato.";showEnd();}
+else{watchSettings(s=>{settings=s;applyState();}).catch(e=>console.error(e));setInterval(applyState,1000);}
 </script>
 </body>
 </html>

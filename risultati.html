@@ -20,6 +20,8 @@ main{position:relative;height:100%;display:flex;flex-direction:column;align-item
 .winner{min-height:1.3em;font-size:clamp(40px,8vw,110px);font-weight:700;letter-spacing:-.01em;margin:0}
 .winner.rolling{color:#ffffff88}
 .winner.won{color:#fff;text-shadow:0 0 30px #ff000f88;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.winner.tie{font-size:clamp(30px,5.5vw,76px);line-height:1.15;max-width:92vw}
+.podium .ex{color:#ffd34d;font-weight:600;letter-spacing:.04em}
 @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 .podium{margin-top:3vh;color:var(--mute);font-size:clamp(14px,1.7vw,20px);line-height:1.8;min-height:4em;opacity:0;transition:opacity .6s}
 .podium.show{opacity:1}
@@ -78,8 +80,12 @@ async function counts(qid){
   const votes=await loadVotes();
   $("#tot").textContent=(n=>`${n} votant${n===1?"e":"i"}`)(new Set(votes.map(v=>v.deviceId)).size);
   const c={}; votes.filter(v=>v.q===qid).forEach(v=>c[v.name]=(c[v.name]||0)+1);
-  return Object.entries(c).sort((a,b)=>b[1]-a[1]);
+  return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"it"));
 }
+// Raggruppa a pari merito: [{v:voti, n:[nomi]}, ...] dal primo posto in giù
+function places(ranked){const g=[];for(const [n,v] of ranked){const l=g[g.length-1];if(l&&l.v===v)l.n.push(n);else g.push({v,n:[n]});}return g;}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const and=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" & "+a[a.length-1];
 function show(){
   const q=QS[i];
   $("#num").textContent=`Premio ${i+1} di ${QS.length}`;
@@ -100,10 +106,12 @@ async function reveal(){
     w.textContent=pool[Math.random()*pool.length|0];
     if(p<1) setTimeout(roll, 50+p*p*220); else res();})();});
   if(!ranked.length){ w.className="winner"; w.textContent="Nessun voto"; busy=false; return; }
-  const top=ranked[0][1], ties=ranked.filter(r=>r[1]===top).map(r=>r[0]);
-  w.className="winner won"; w.textContent=ties.join(" & ");
+  const pl=places(ranked), vv=n=>`${n} vot${n===1?"o":"i"}`;
+  w.className="winner won"+(pl[0].n.length>1?" tie":""); w.textContent=and(pl[0].n);
   const tot=ranked.reduce((s,r)=>s+r[1],0);
-  $("#podium").innerHTML=ranked.slice(0,3).map((r,k)=>`${["🥇","🥈","🥉"][k]} <b>${r[0]}</b> · ${r[1]} vot${r[1]===1?"o":"i"}`).join("<br>")+`<br><small>${tot} vot${tot===1?"o":"i"} in totale</small>`;
+  $("#podium").innerHTML=(pl[0].n.length>1?`<div class="ex">Pari merito al primo posto!</div>`:"")
+    +pl.slice(0,3).map((g,k)=>`${["🥇","🥈","🥉"][k]} <b>${esc(g.n.join(", "))}</b> · ${vv(g.v)}${g.n.length>1?" ciascuno":""}`).join("<br>")
+    +`<br><small>${vv(tot)} in totale</small>`;
   setTimeout(()=>$("#podium").classList.add("show"),700);
   confetti(); busy=false;
 }
@@ -111,9 +119,10 @@ $("#reveal").onclick=reveal;
 $("#csv").onclick=async()=>{
   try{
     const votes=await loadVotes(), q=v=>`"${String(v).replace(/"/g,'""')}"`;
-    const rows=[["Premio","Domanda","Nome","Voti"]];
+    const rows=[["Premio","Domanda","Posizione","Nome","Voti"]];
     for(const Q of QS){const c={};votes.filter(v=>v.q===Q.id).forEach(v=>c[v.name]=(c[v.name]||0)+1);
-      Object.entries(c).sort((a,b)=>b[1]-a[1]).forEach(([n,k])=>rows.push([Q.prize,Q.text,n,k]));}
+      places(Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],"it")))
+        .forEach((g,k)=>g.n.forEach(n=>rows.push([Q.prize,Q.text,k+1,n,g.v])));}
     const blob=new Blob(["\ufeff"+rows.map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv;charset=utf-8"});
     const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="risultati-natale.csv";a.click();
   }catch(e){console.error(e);alert("Impossibile scaricare i voti: controlla la connessione.");}
