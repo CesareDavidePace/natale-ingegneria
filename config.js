@@ -7,12 +7,12 @@
 //    Finché apiKey è vuota il sito gira in "modalità demo":
 //    i voti restano solo sul telefono e non vengono inviati a nessuno.
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyCcOGaIRaOQ7wR0k3TjI-vpWYMfwEi_V9A",
+  authDomain: "natale-ingegneria.firebaseapp.com",
+  projectId: "natale-ingegneria",
+  storageBucket: "natale-ingegneria.firebasestorage.app",
+  messagingSenderId: "235302481867",
+  appId: "1:235302481867:web:46cffa80fc8548a548104e"
 };
 
 // 2) Password della pagina risultati (risultati.html).
