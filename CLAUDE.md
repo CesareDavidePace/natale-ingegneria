@@ -13,6 +13,7 @@ Va pubblicato su **GitHub Pages**, mentre i voti vengono salvati su **Firebase F
 
 ## Anti-doppio voto
 Al dispositivo viene assegnato un ID casuale, salvato in localStorage. L'ID del documento è `deviceId_q`. Le regole permettono solo `create`, quindi un secondo voto produce `permission-denied`, che il sito gestisce come "già votato".
+Le risposte restano in bozza sul telefono (`xmas_draft` in localStorage: si può chiudere la pagina e riprendere, tornare indietro o ricominciare) e partono tutte insieme, in un'unica `writeBatch`, solo dal riepilogo finale ("Invia i voti"). Dopo l'invio viene salvato `xmas_sent` e il sito mostra "Hai già votato.".
 
 ## Da fare
 1. `git init`, creare il repo **pubblico** `natale-ingegneria` sull'account `CesareDavidePace` (`gh repo create natale-ingegneria --public --source=. --push`).

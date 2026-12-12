@@ -88,9 +88,25 @@ canvas.layer{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .empty{color:var(--mute);text-align:center;padding:18px 10px;font-size:14px;line-height:1.5}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));
   background:linear-gradient(transparent,var(--bg2) 35%);display:flex;justify-content:center;z-index:8}
-#confirm{width:100%;max-width:608px;padding:16px;border:0;border-radius:14px;font-size:17px;font-weight:600;
+#confirm,#send{width:100%;max-width:608px;padding:16px;border:0;border-radius:14px;font-size:17px;font-weight:600;
   background:var(--ink);color:#111;cursor:pointer;transition:opacity .2s,transform .1s}
-#confirm:disabled{opacity:.25;cursor:default}
+#confirm:disabled,#send:disabled{opacity:.25;cursor:default}
+.vnav{width:100%;display:flex;justify-content:space-between;margin:-4px 0 2px;min-height:30px}
+.lnk{background:none;border:0;color:var(--mute);font-size:14px;padding:6px 0;cursor:pointer}
+.lnk:active{color:var(--ink)}
+.lnk[hidden]{display:block;visibility:hidden}
+#review{padding:calc(14px + env(safe-area-inset-top)) 16px 0;max-width:640px;margin:0 auto;left:0;right:0}
+.rtitle{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(24px,6vw,32px);margin:70px 0 6px;width:100%}
+.rsub{color:var(--mute);font-size:14px;line-height:1.45;margin:0 0 14px;width:100%}
+.rlist{width:100%;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:120px;-webkit-overflow-scrolling:touch}
+.ritem{display:flex;flex-direction:column;gap:4px;text-align:left;padding:13px 14px;border-radius:12px;border:1px solid #ffffff1c;
+  background:#ffffff0a;color:var(--ink);cursor:pointer;animation:in .18s ease both}
+.ritem:active{transform:scale(.98)}
+.ritem .rq{font-size:13px;color:var(--mute);line-height:1.35}
+.ritem .rn{font-size:16px;font-weight:600}
+.ritem .rn::after{content:"  ✎";color:var(--mute);font-weight:400}
+.rbtns{width:100%;max-width:608px;display:flex;gap:10px}
+.ghost{flex:0 0 auto;padding:16px 18px;border-radius:14px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:15px;cursor:pointer}
 #confirm:not(:disabled):active{transform:scale(.98)}
 
 /* ---------- Fine ---------- */
@@ -244,11 +260,20 @@ body.voting .demo{display:none}
 <!-- VOTO -->
 <section id="vote" class="screen hidden">
   <div class="vtop"><div class="pbulbs" id="pbulbs"></div><span id="count"></span></div>
+  <div class="vnav"><button class="lnk" id="back">‹ Indietro</button><button class="lnk" id="reset">↺ Ricomincia</button></div>
   <h2 id="qtext"></h2>
   <input id="filter" type="search" placeholder="Scrivi nome o cognome…" enterkeyhint="done" autocapitalize="words" spellcheck="false" autocomplete="off">
   <div class="names" id="names"></div>
 </section>
-<div class="bar hidden" id="bar"><button id="confirm" disabled>Conferma voto</button></div>
+<div class="bar hidden" id="bar"><button id="confirm" disabled>Avanti</button></div>
+
+<!-- RIEPILOGO -->
+<section id="review" class="screen hidden">
+  <h2 class="rtitle">Controlla i tuoi voti</h2>
+  <p class="rsub">Tocca una risposta per cambiarla. Una volta inviati, i voti non si possono più modificare.</p>
+  <div class="rlist" id="rlist"></div>
+</section>
+<div class="bar hidden" id="rbar"><div class="rbtns"><button class="ghost" id="rreset">↺ Ricomincia</button><button id="send">Invia i voti</button></div></div>
 
 <!-- FINE -->
 <section id="end" class="screen hidden">
@@ -264,7 +289,7 @@ body.voting .demo{display:none}
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, saveVote, getDone, markDone, deviceId } from "./store.js";
+import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId } from "./store.js";
 
 const $ = s => document.querySelector(s);
 const NAMES = [...window.NAMES].sort((a,b)=>a.localeCompare(b,"it"));
@@ -383,13 +408,17 @@ async function activate(){
 }
 
 /* ---------- votazioni ---------- */
-let qi=0, selected=null;
+// Le risposte restano in bozza sul telefono (riprendibili se si chiude la pagina)
+// e vengono inviate tutte insieme solo dal riepilogo finale.
+let qi=0, selected=null, editing=false, draft=getDraft();
 const pb=$("#pbulbs");
 QS.forEach((q,i)=>{const s=document.createElement("span");s.className="pb";s.style.setProperty("--c",COLORS[i%COLORS.length]);pb.appendChild(s);});
-function nextIndex(){const d=getDone();return QS.findIndex(q=>!d.includes(q.id));}
-function renderProgress(){const d=getDone();[...pb.children].forEach((b,i)=>{b.classList.toggle("on",d.includes(QS[i].id));b.classList.toggle("cur",i===qi&&!d.includes(QS[i].id));});
-  $("#count").textContent=`${Math.min(qi+1,QS.length)} / ${QS.length}`;}
-const norm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const show=(...ids)=>ids.forEach(i=>$(i).classList.remove("hidden"));
+const hide=(...ids)=>ids.forEach(i=>$(i).classList.add("hidden"));
+function nextIndex(){return QS.findIndex(q=>!draft[q.id]);}
+function renderProgress(){[...pb.children].forEach((b,i)=>{b.classList.toggle("on",!!draft[QS[i].id]&&i!==qi);b.classList.toggle("cur",i===qi);});
+  $("#count").textContent=`${qi+1} / ${QS.length}`;}
+const norm=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
 const esc=t=>t.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function renderNames(){
   const box=$("#names"), raw=$("#filter").value, f=norm(raw);
@@ -407,34 +436,68 @@ function renderNames(){
     box.appendChild(b);}
 }
 function showQuestion(){
-  selected=null;$("#confirm").disabled=true;$("#filter").value="";
-  const q=QS[qi];const h=$("#qtext");h.classList.add("out");
+  const q=QS[qi];
+  selected=draft[q.id]||null;$("#filter").value=selected||"";$("#confirm").disabled=!selected;
+  $("#confirm").textContent=editing?"Salva e torna al riepilogo":"Avanti";
+  $("#back").hidden=editing||qi===0;$("#reset").hidden=editing;
+  const h=$("#qtext");h.classList.add("out");
   setTimeout(()=>{h.textContent=q.text;h.classList.remove("out");},reduce?0:220);
   renderProgress();renderNames();$("#names").scrollTop=0;
 }
+function showVote(){
+  document.body.classList.add("voting");
+  hide("#review","#rbar");show("#vote","#bar");showQuestion();
+}
 function startVoting(){
-  qi=nextIndex(); if(qi<0) return showEnd();
-  document.body.classList.add("voting");$("#vote").classList.remove("hidden");$("#bar").classList.remove("hidden");showQuestion();
+  const resumed=Object.keys(draft).length>0;
+  qi=nextIndex(); if(qi<0) return showReview();
+  showVote(); if(resumed) toast("Riprendi da dove eri rimasto");
 }
 $("#filter").addEventListener("input",renderNames);
-$("#confirm").addEventListener("click",async()=>{
-  if(!selected)return;const btn=$("#confirm");btn.disabled=true;btn.textContent="Invio…";
-  try{const res=await saveVote(QS[qi].id,selected);markDone(QS[qi].id);
-    if(res==="already")toast("Avevi già votato questa domanda");}
-  catch(e){console.error(e);toast("Connessione assente, riprova");btn.disabled=false;btn.textContent="Conferma voto";return;}
-  btn.textContent="Conferma voto";
-  qi=nextIndex(); if(qi<0){renderProgress();return setTimeout(showEnd,350);} showQuestion();
+$("#confirm").addEventListener("click",()=>{
+  if(!selected)return;
+  draft[QS[qi].id]=selected;setDraft(draft);
+  if(editing){editing=false;return showReview();}
+  qi=qi+1<QS.length?qi+1:nextIndex();
+  if(qi<0)return setTimeout(showReview,200);
+  showQuestion();
+});
+$("#back").addEventListener("click",()=>{if(qi>0){qi--;showQuestion();}});
+function restart(){
+  if(!confirm("Vuoi cancellare le risposte date e ricominciare da capo?"))return;
+  draft={};clearDraft();editing=false;qi=0;showVote();
+}
+$("#reset").addEventListener("click",restart);
+$("#rreset").addEventListener("click",restart);
+
+function showReview(){
+  document.body.classList.add("voting");
+  hide("#vote","#bar");show("#review","#rbar");
+  const list=$("#rlist");list.innerHTML="";
+  QS.forEach((q,i)=>{const b=document.createElement("button");b.className="ritem";
+    b.innerHTML=`<span class="rq">${i+1}. ${esc(q.text)}</span><span class="rn">${esc(draft[q.id]||"—")}</span>`;
+    b.onclick=()=>{editing=true;qi=i;showVote();};
+    list.appendChild(b);});
+  list.scrollTop=0;
+}
+$("#send").addEventListener("click",async()=>{
+  if(nextIndex()>=0){qi=nextIndex();return showVote();}
+  const btn=$("#send");btn.disabled=true;btn.textContent="Invio…";
+  try{const res=await submitVotes(draft);markSent();
+    if(res==="already")$("#thanks").textContent="Hai già votato.";}
+  catch(e){console.error(e);toast("Connessione assente, riprova");btn.disabled=false;btn.textContent="Invia i voti";return;}
+  showEnd();
 });
 function showEnd(){
   document.body.classList.remove("voting");
-  $("#vote").classList.add("hidden");$("#bar").classList.add("hidden");
+  hide("#vote","#bar","#review","#rbar");
   const e=$("#end");e.classList.remove("hidden");e.classList.add("show");lightsOn();startTwinkle();
 }
-if(DEMO){const r=$("#restart");r.hidden=false;r.onclick=()=>{try{["xmas_done","xmas_demo_votes","xmas_device_id"].forEach(k=>localStorage.removeItem(k))}catch{}location.reload();};}
+if(DEMO){const r=$("#restart");r.hidden=false;r.onclick=()=>{try{["xmas_done","xmas_draft","xmas_sent","xmas_demo_votes","xmas_device_id"].forEach(k=>localStorage.removeItem(k))}catch{}location.reload();};}
 function toast(t){const el=$("#toast");el.textContent=t;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200);}
 
-/* chi ha già finito vede direttamente gli auguri */
-if(nextIndex()<0){$("#intro").style.display="none";$("#thanks").innerHTML="Hai già votato da questo telefono.";showEnd();}
+/* chi ha già inviato vede direttamente gli auguri */
+if(isSent()){$("#intro").style.display="none";$("#thanks").textContent="Hai già votato.";showEnd();}
 </script>
 </body>
 </html>
