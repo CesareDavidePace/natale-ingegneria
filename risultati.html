@@ -38,14 +38,56 @@ button:disabled{opacity:.3;cursor:default}
 .locked .ctrl,.locked main,.locked .top{visibility:hidden}
 #out{position:fixed;top:14px;right:50%;transform:translateX(50%);font-size:12px;padding:6px 12px;opacity:.5}
 .note{position:fixed;bottom:4px;right:10px;font-size:11px;color:#ffffff55}
+
+
+/* ---------- pannello gestione voto ---------- */
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:30;overflow-y:auto;text-align:left;
+  background:#0d0e12f2;border-left:1px solid #ffffff1f;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  padding:20px 16px 40px;transform:translateX(105%);transition:transform .35s cubic-bezier(.3,.8,.3,1);box-shadow:-20px 0 60px #0008}
+#panel.open{transform:none}
+#scrim{position:fixed;inset:0;z-index:29;background:#0006;opacity:0;pointer-events:none;transition:opacity .3s}
+#scrim.open{opacity:1;pointer-events:auto}
+#panel .phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+#panel .phead h2{font-family:Georgia,serif;font-weight:400;font-size:26px;margin:0}
+#panel h3{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:0 0 12px}
+#panel .card{border:1px solid #ffffff1f;background:#ffffff08;border-radius:16px;padding:16px;margin-bottom:12px}
+#panel button{padding:12px 14px;font-size:15px}
+#panel .small{padding:7px 11px;font-size:13px}
+#panel .go{background:#3ddc84;border-color:#3ddc84;color:#062b16;font-weight:700}
+#panel .stop{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+#panel .light{background:var(--ink);border-color:var(--ink);color:#111;font-weight:600}
+#panel .row{display:flex;gap:10px}#panel .row>*{flex:1}
+#panel input{font:inherit;width:100%;padding:12px 13px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff0d;color:var(--ink);font-size:16px;color-scheme:dark}
+#panel label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
+#panel .field{margin-bottom:12px}
+#panel .status{display:flex;align-items:center;gap:14px}
+#panel .dot{width:16px;height:16px;border-radius:50%;flex:none;background:#555}
+#panel .dot.open{background:#3ddc84;box-shadow:0 0 12px #3ddc84,0 0 30px #3ddc8466;animation:blink 1.6s ease-in-out infinite}
+#panel .dot.wait{background:#ffd34d;box-shadow:0 0 12px #ffd34d88}
+#panel .dot.closed{background:var(--red);box-shadow:0 0 12px #ff000f88}
+@keyframes blink{50%{opacity:.55}}
+#panel .slabel{font-size:22px;font-weight:700;line-height:1.1}
+#panel .sdetail{color:var(--mute);font-size:14px;margin-top:3px;line-height:1.4}
+#panel .big{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:10px}
+#panel .stats{display:flex;gap:10px;margin-top:14px}
+#panel .stat{flex:1;border:1px solid #ffffff1f;border-radius:12px;padding:9px 12px}
+#panel .stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+#panel .stat span{font-size:12px;color:var(--mute)}
+#panel .chips{display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 12px}
+#panel .hint{font-size:12.5px;color:var(--mute);line-height:1.45;margin:10px 0 0}
+#panel .danger{border-color:#ff000f44}
+#panel .links{display:flex;gap:8px}#panel .links a{flex:1;text-align:center;color:var(--ink);text-decoration:none;border:1px solid #ffffff2a;background:#ffffff10;border-radius:12px;padding:11px 8px;font-size:14px}
+#panel [hidden]{display:none!important}
+.ptoast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;border:1px solid #ffffff22;padding:10px 16px;
+  border-radius:10px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40}
+.ptoast.show{opacity:1}
 </style>
 </head>
 <body class="locked">
 <div id="gate">
   <h1>Area riservata</h1>
-  <p>Inserisci la password per vedere i risultati.</p>
+  <p>Inserisci la password per la premiazione e la gestione del voto.</p>
   <form id="pwf" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
-    <input type="text" name="username" value="admin" autocomplete="username" hidden>
     <input id="pw" type="password" placeholder="Password" autocomplete="current-password"
       style="padding:12px 16px;border-radius:12px;border:1px solid #ffffff2a;background:#ffffff10;color:var(--ink);font-size:16px;min-width:220px">
     <button class="main" type="submit">Entra</button>
@@ -54,6 +96,45 @@ button:disabled{opacity:.3;cursor:default}
 </div>
 <canvas id="fx"></canvas>
 <button id="out" hidden>Esci</button>
+
+<div id="scrim"></div>
+<aside id="panel" aria-label="Gestione voto">
+  <div class="phead"><h2>Gestione voto</h2><button class="small" id="pclose">✕ Chiudi</button></div>
+  <div class="card">
+    <div class="status">
+      <div class="dot" id="dot"></div>
+      <div><div class="slabel" id="slabel">…</div><div class="sdetail" id="sdetail"></div></div>
+    </div>
+    <div class="big" id="big"></div>
+    <div class="stats">
+      <div class="stat"><b id="nvoters">–</b><span>persone hanno votato</span></div>
+      <div class="stat"><b id="nvotes">–</b><span>voti in totale</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Comandi rapidi</h3>
+    <div class="row"><button class="go" id="openNow">▶ Apri ora</button><button class="stop" id="closeNow">■ Chiudi ora</button></div>
+    <p class="hint">"Apri ora" fa partire il voto subito (un orario di fine futuro resta valido). "Chiudi ora" lo blocca all'istante.</p>
+  </div>
+  <div class="card">
+    <h3>Orari programmati</h3>
+    <div class="field"><label for="start">Inizio</label><input id="start" type="datetime-local"></div>
+    <div class="field"><label for="end">Fine <span style="opacity:.7">(vuoto = la chiudi tu)</span></label><input id="end" type="datetime-local"></div>
+    <div class="chips">
+      <button class="small" data-min="15">fine +15 min</button><button class="small" data-min="30">+30 min</button>
+      <button class="small" data-min="60">+1 ora</button><button class="small" id="clearEnd">nessuna fine</button>
+    </div>
+    <button class="light" style="width:100%" id="save">Salva orari</button>
+    <p class="hint">"+15 / +30 min / +1 ora" contano dall'inizio, se è nel futuro, altrimenti da adesso. I telefoni si aggiornano da soli: prima dell'inizio vedono il conto alla rovescia.</p>
+  </div>
+  <div class="card danger">
+    <h3>Svuota votazioni</h3>
+    <p class="hint" style="margin:0 0 12px">Cancella <b>tutti</b> i voti. I telefoni che avevano già votato potranno votare di nuovo. Utile dopo le prove. Non si può annullare.</p>
+    <button class="stop" style="width:100%" id="wipe">🗑 Svuota tutte le votazioni</button>
+  </div>
+  <div class="links"><a href="./" target="_blank">Sito di voto</a><a href="qr.html" target="_blank">QR code</a></div>
+</aside>
+<div class="ptoast" id="ptoast"></div>
 <div class="top"><span>Premiazioni · Ingegneria</span><span id="tot"></span></div>
 <main>
   <div class="num" id="num"></div>
@@ -66,13 +147,14 @@ button:disabled{opacity:.3;cursor:default}
   <button id="prev">←</button>
   <button id="reveal" class="main">Rivela il vincitore</button>
   <button id="next">→</button>
+  <button id="gear" title="Apri, chiudi e programma la votazione">⚙ Gestione voto</button>
   <button id="csv" title="Scarica tutti i voti in un file Excel/CSV">⬇ Scarica voti</button>
 </div>
 <div class="note" id="note">frecce ← → per cambiare premio · spazio per rivelare</div>
 
 <script src="config.js"></script>
 <script type="module">
-import { DEMO, loadVotes, watchAdmin, adminLogin, adminLogout } from "./store.js";
+import { DEMO, loadVotes, votingState, watchSettings, saveSettings, watchVotes, clearVotes, roundOf } from "./store.js";
 const $=s=>document.querySelector(s), QS=window.QUESTIONS, NAMES=window.NAMES;
 let i=0, busy=false;
 if(DEMO) $("#note").textContent += " · modalità demo (voti di questo browser)";
@@ -130,7 +212,7 @@ $("#csv").onclick=async()=>{
 };
 $("#prev").onclick=()=>{if(i>0&&!busy){i--;show();}};
 $("#next").onclick=()=>{if(i<QS.length-1&&!busy){i++;show();}};
-addEventListener("keydown",e=>{if(e.key==="ArrowRight")$("#next").click();if(e.key==="ArrowLeft")$("#prev").click();if(e.key===" "){e.preventDefault();reveal();}});
+addEventListener("keydown",e=>{if(panelOpen())return;if(e.key==="ArrowRight")$("#next").click();if(e.key==="ArrowLeft")$("#prev").click();if(e.key===" "){e.preventDefault();reveal();}});
 
 /* coriandoli */
 const c=$("#fx"),x=c.getContext("2d");let P=[];
@@ -142,16 +224,81 @@ function step(){x.clearRect(0,0,c.width,c.height);P=P.filter(p=>p.l>0&&p.y<c.hei
   for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.5*devicePixelRatio;p.vx*=.985;p.r+=.15;p.l-=.004;
     x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore();}
   if(P.length)requestAnimationFrame(step);}
+/* ---------- password (controllata nel browser) ---------- */
+const HASH=(window.RESULTS_PASSWORD_SHA256||"").toLowerCase();
 const gate=$("#gate"), gerr=$("#gerr");
+async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 let unlocked=false;
-function unlock(){if(unlocked)return;unlocked=true;gate.style.display="none";document.body.classList.remove("locked");$("#out").hidden=false;show();counts(QS[0].id).catch(()=>{});}
-// stessa password della dashboard (admin.html): se lì hai già fatto l'accesso, qui si entra da soli
-watchAdmin(ok=>{if(ok)unlock();else $("#pw").focus();});
+function unlock(){if(unlocked)return;unlocked=true;gate.style.display="none";document.body.classList.remove("locked");$("#out").hidden=false;show();counts(QS[0].id).catch(()=>{});startPanel();
+  if(location.hash==="#gestione")openPanel();}
 $("#pwf").addEventListener("submit",async e=>{e.preventDefault();gerr.textContent="";
-  const r=await adminLogin($("#pw").value);
-  if(r==="ok"){if(DEMO)unlock();}
-  else{gerr.textContent={wrong:"Password sbagliata",setup:"Accesso non ancora configurato su Firebase",slow:"Troppi tentativi, riprova tra poco"}[r]||"Errore di connessione";$("#pw").select();}});
-$("#out").onclick=async()=>{await adminLogout();location.reload();};
+  if(await sha($("#pw").value)===HASH){try{localStorage.setItem("xmas_admin","1")}catch{}unlock();}
+  else{gerr.textContent="Password sbagliata";$("#pw").select();}});
+$("#out").onclick=()=>{try{localStorage.removeItem("xmas_admin")}catch{}location.reload();};
+
+/* ---------- pannello gestione voto ---------- */
+const two=n=>String(n).padStart(2,"0");
+let settings=null, loaded=false, dirty=false, nvotes=0, started=false;
+const panelOpen=()=>$("#panel").classList.contains("open");
+function openPanel(){$("#panel").classList.add("open");$("#scrim").classList.add("open");}
+function closePanel(){$("#panel").classList.remove("open");$("#scrim").classList.remove("open");}
+$("#gear").onclick=openPanel;$("#pclose").onclick=closePanel;$("#scrim").onclick=closePanel;
+addEventListener("keydown",e=>{if(e.key==="Escape"&&panelOpen())closePanel();});
+const toInput=t=>{if(t==null)return "";const d=new Date(t);return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;};
+const fromInput=v=>v?new Date(v).getTime():null;
+function when(t){const d=new Date(t),now=new Date(),h=`${two(d.getHours())}:${two(d.getMinutes())}`;
+  return d.toDateString()===now.toDateString()?`oggi alle ${h}`:`il ${d.getDate()}/${d.getMonth()+1} alle ${h}`;}
+function countdown(ms){const s=Math.max(0,Math.ceil(ms/1000)),h=s/3600|0,m=(s%3600)/60|0,x=s%60;return h?`${h}:${two(m)}:${two(x)}`:`${two(m)}:${two(x)}`;}
+const ms=t=>t==null?null:(typeof t==="number"?t:t.toMillis());
+function toast(t){const el=$("#ptoast");el.textContent=t;el.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove("show"),2400);}
+function render(){
+  if(!loaded)return;
+  const st=votingState(settings), now=Date.now(), dot=$("#dot");
+  let label, detail="", big="";
+  if(st.reason==="always"){label="Aperta";detail="Nessun orario impostato: si può votare sempre.";dot.className="dot open";}
+  else if(st.open){label="Aperta";dot.className="dot open";
+    if(st.end){detail=`Si chiude ${when(st.end)}`;big=countdown(st.end-now);}else detail="Nessun orario di fine: la chiudi tu.";}
+  else if(st.reason==="before"){dot.className="dot wait";
+    if(st.start){label="Programmata";detail=`Si apre ${when(st.start)}`;big=countdown(st.start-now);}
+    else{label="Non ancora aperta";detail="Premi “Apri ora” quando vuoi far partire il voto.";}}
+  else{label="Chiusa";detail=`Chiusa ${when(st.end)}`;dot.className="dot closed";}
+  $("#slabel").textContent=label;$("#sdetail").textContent=detail;$("#big").textContent=big;$("#big").hidden=!big;
+  $("#gear").textContent=`⚙ Gestione voto · ${label.toLowerCase()}`;
+}
+function fillInputs(){if(dirty)return;$("#start").value=toInput(ms(settings?.start));$("#end").value=toInput(ms(settings?.end));}
+function startPanel(){
+  if(started)return;started=true;
+  watchSettings(s=>{settings=s;loaded=true;render();fillInputs();}).catch(e=>console.error(e));
+  watchVotes(v=>{nvotes=v.length;$("#nvoters").textContent=new Set(v.map(x=>x.deviceId)).size;$("#nvotes").textContent=v.length;}).catch(e=>console.error(e));
+  setInterval(render,1000);
+}
+const fail=e=>{console.error(e);toast(e&&e.code==="permission-denied"?"Firebase ha rifiutato: ripubblica le regole aggiornate":"Errore di connessione, riprova");};
+async function save(start,end,msg){try{await saveSettings(start,end);dirty=false;toast(msg);}catch(e){fail(e);}}
+$("#openNow").onclick=()=>{const now=Date.now(),end=ms(settings?.end);save(now,end&&end>now?end:null,"Votazione aperta");};
+$("#closeNow").onclick=()=>{if(!confirm("Chiudere la votazione adesso?"))return;
+  const now=Date.now(),start=ms(settings?.start);save(start!=null&&start<=now?start:now,now,"Votazione chiusa");};
+$("#save").onclick=()=>{
+  const start=fromInput($("#start").value),end=fromInput($("#end").value);
+  if(start==null)return toast("Imposta l'orario di inizio");
+  if(end!=null&&end<=start)return toast("La fine deve essere dopo l'inizio");
+  save(start,end,"Orari salvati");
+};
+document.querySelectorAll("[data-min]").forEach(b=>b.onclick=()=>{
+  const s=fromInput($("#start").value),base=s&&s>Date.now()?s:Date.now();
+  $("#end").value=toInput(base+b.dataset.min*60000);dirty=true;});
+$("#clearEnd").onclick=()=>{$("#end").value="";dirty=true;};
+["#start","#end"].forEach(id=>$(id).addEventListener("input",()=>dirty=true));
+$("#wipe").onclick=async()=>{
+  if(!confirm(`Cancellare TUTTI i voti (${nvotes} in totale)? Non si può annullare.`))return;
+  if((prompt('Per confermare scrivi SVUOTA')||"").trim().toUpperCase()!=="SVUOTA")return toast("Annullato");
+  const b=$("#wipe");b.disabled=true;b.textContent="Cancellazione…";
+  try{await clearVotes(roundOf(settings));nvotes=0;$("#nvotes").textContent=$("#nvoters").textContent="0";toast("Votazioni svuotate");show();}catch(e){fail(e);}
+  b.disabled=false;b.textContent="🗑 Svuota tutte le votazioni";
+};
+
+/* ---------- avvio: chi ha già inserito la password su questo browser entra subito ---------- */
+let ok=false;try{ok=localStorage.getItem("xmas_admin")==="1"}catch{}
+if(ok) unlock(); else $("#pw").focus();
 </script>
 </body>
 </html>

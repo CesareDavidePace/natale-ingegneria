@@ -92,7 +92,7 @@ export function markSent() { safeSet("xmas_sent", "1"); clearDraft(); }
 
 // ---------------------------------------------------------------------
 // Orari della votazione (documento settings/voting, modificabile solo
-// dall'amministratore da admin.html). Campi: start, end (data o null).
+// dalla pagina risultati.html, pannello "Gestione voto"). Campi: start, end (data o null).
 // Nessun documento = votazione sempre aperta.
 // ---------------------------------------------------------------------
 const ms = t => t == null ? null : (typeof t === "number" ? t : t.toMillis());
@@ -167,55 +167,4 @@ export async function watchVotes(cb) {
   await init();
   fs.onSnapshot(fs.collection(db, "votes"), snap => cb(snap.docs.map(d => d.data())),
     err => console.error("voti non leggibili", err));
-}
-
-// ---------------------------------------------------------------------
-// Accesso amministratore: una sola password (utente ADMIN_EMAIL su
-// Firebase Authentication). L'accesso resta valido su questo browser
-// finché non si preme "Esci", ed è condiviso tra admin.html e risultati.html.
-// ---------------------------------------------------------------------
-let authP = null;
-function authMod() {
-  if (!authP) authP = init().then(async () => {
-    const au = await import(`${CDN}/firebase-auth.js`);
-    return { au, auth: au.getAuth(app) };
-  });
-  return authP;
-}
-async function sha256(t) {
-  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
-  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
-}
-// cb(true/false) subito e a ogni cambio di accesso
-export async function watchAdmin(cb) {
-  if (DEMO) { cb(safeGet("xmas_demo_admin") === "1"); return; }
-  const { au, auth } = await authMod();
-  au.onAuthStateChanged(auth, u => cb(!!u));
-}
-// Ritorna "ok", "wrong" (password sbagliata), "setup" (Firebase non configurato) o "error"
-export async function adminLogin(password) {
-  if (DEMO) {
-    if (await sha256(password) !== (window.RESULTS_PASSWORD_SHA256 || "").toLowerCase()) return "wrong";
-    safeSet("xmas_demo_admin", "1"); return "ok";
-  }
-  const { au, auth } = await authMod();
-  try { await au.signInWithEmailAndPassword(auth, window.ADMIN_EMAIL, password); return "ok"; }
-  catch (e) {
-    console.error(e);
-    const c = (e && e.code) || "";
-    if (/invalid|wrong|not-found|credential/.test(c)) return "wrong";
-    if (/operation-not-allowed|configuration-not-found/.test(c)) return "setup";
-    if (/too-many-requests/.test(c)) return "slow";
-    return "error";
-  }
-}
-export async function adminLogout() {
-  if (DEMO) { try { localStorage.removeItem("xmas_demo_admin"); } catch {} return; }
-  const { au, auth } = await authMod();
-  await au.signOut(auth);
-}
-export async function adminUid() {
-  if (DEMO) return "demo";
-  const { auth } = await authMod();
-  return auth.currentUser ? auth.currentUser.uid : "";
 }
