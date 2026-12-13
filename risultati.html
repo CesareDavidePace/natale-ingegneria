@@ -183,7 +183,7 @@ async function reveal(){
   let ranked;
   try{ ranked=await counts(QS[i].id); }catch(e){ console.error(e); $("#winner").textContent="Errore di connessione"; busy=false; $("#reveal").disabled=false; return; }
   const w=$("#winner"); w.className="winner rolling";
-  const pool=ranked.length?ranked.map(r=>r[0]).concat(NAMES):NAMES;
+  const cand=QS[i].names||NAMES, pool=ranked.length?ranked.map(r=>r[0]).concat(cand):cand;
   const t0=performance.now();
   await new Promise(res=>{(function roll(){const p=(performance.now()-t0)/2200;
     w.textContent=pool[Math.random()*pool.length|0];

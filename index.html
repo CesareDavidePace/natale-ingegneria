@@ -305,7 +305,10 @@ body.voting .demo{display:none}
 import { DEMO, submitVotes, getDraft, setDraft, clearDraft, isSent, markSent, deviceId, votingState, watchSettings, roundOf, localRound, resetLocal } from "./store.js";
 
 const $ = s => document.querySelector(s);
-const NAMES = [...window.NAMES].sort((a,b)=>a.localeCompare(b,"it"));
+// nomi votabili per ogni domanda (in ordine alfabetico)
+const byAlpha=a=>[...a].sort((x,y)=>x.localeCompare(y,"it"));
+const ALL_NAMES=byAlpha(window.NAMES);
+const namesFor=q=>q&&q.names?byAlpha(q.names):ALL_NAMES;
 const QS = window.QUESTIONS;
 const COLORS = ["#ff3b3b","#ffd34d","#3ddc84","#4db8ff","#ff7ad9","#ff9a3d"];
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -434,16 +437,19 @@ function renderProgress(){[...pb.children].forEach((b,i)=>{b.classList.toggle("o
 const norm=t=>t.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
 const esc=t=>t.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function renderNames(){
-  const box=$("#names"), raw=$("#filter").value, f=norm(raw);
+  const box=$("#names"), raw=$("#filter").value;
   if(selected && raw!==selected){selected=null;$("#confirm").disabled=true;}
+  // liste corte (es. i manager): si vedono subito tutti i nomi
+  const list=namesFor(QS[qi]), short=list.length<=10;
+  const f=short&&selected&&raw===selected?"":norm(raw);
   box.innerHTML="";
-  if(!f){box.innerHTML=`<div class="empty">Inizia a scrivere: compariranno i nomi.</div>`;return;}
-  const scored=NAMES.map(n=>{const nn=norm(n);const words=nn.split(/\s+/);
+  if(!f&&!short){box.innerHTML=`<div class="empty">Inizia a scrivere: compariranno i nomi.</div>`;return;}
+  const scored=list.map(n=>{const nn=norm(n);const words=nn.split(/\s+/);
       const s=nn.startsWith(f)?0:words.some(w=>w.startsWith(f))?1:nn.includes(f)?2:-1;return [n,s];})
-    .filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],"it")).slice(0,8);
+    .filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0],"it")).slice(0,f?8:list.length);
   if(!scored.length){box.innerHTML=`<div class="empty">Nessun nome trovato</div>`;return;}
   for(const [n] of scored){const b=document.createElement("button");b.className="name"+(n===selected?" sel":"");
-    const i=norm(n).indexOf(f);
+    const i=f?norm(n).indexOf(f):-1;
     b.innerHTML=i>=0?esc(n.slice(0,i))+"<mark>"+esc(n.slice(i,i+f.length))+"</mark>"+esc(n.slice(i+f.length)):esc(n);
     b.onclick=()=>{selected=n;$("#filter").value=n;$("#filter").blur();$("#confirm").disabled=false;renderNames();};
     box.appendChild(b);}
@@ -451,6 +457,7 @@ function renderNames(){
 function showQuestion(){
   const q=QS[qi];
   selected=draft[q.id]||null;$("#filter").value=selected||"";$("#confirm").disabled=!selected;
+  $("#filter").style.display=namesFor(q).length<=10?"none":"";
   $("#confirm").textContent=editing?"Salva e torna al riepilogo":"Avanti";
   $("#back").hidden=editing||qi===0;$("#reset").hidden=editing;
   const h=$("#qtext");h.classList.add("out");
